@@ -87,7 +87,8 @@ class MainActivity : Activity() {
     private fun renderNews(items: List<NewsItem>) {
         newsContainer.removeAllViews()
         emptyPanel.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        items.take(30).forEachIndexed { index, item ->
+        val orderedItems = NewsOrdering.sort(items, AppSettings(this).newestFirst)
+        orderedItems.take(30).forEachIndexed { index, item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -169,7 +170,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == REQUEST_INSTALL_APK) {
-            File(cacheDir, "updates/${UpdateManager.APK_ASSET_NAME}").delete()
+            File(cacheDir, "updates/\${UpdateManager.APK_ASSET_NAME}").delete()
             val message = if (resultCode == Activity.RESULT_OK) {
                 "به‌روزرسانی با موفقیت نصب شد."
             } else {
