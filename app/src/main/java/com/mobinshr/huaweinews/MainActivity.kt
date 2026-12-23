@@ -62,15 +62,15 @@ class MainActivity : AppCompatActivity() {
         newsContainer.adapter = newsAdapter
 
         val appSettings = AppSettings(this)
-        io.execute { NewsSyncScheduler.apply(applicationContext) }
 
-        // Read the persisted news away from the UI thread so a large cache cannot stall startup.
+        // Read the persisted news before background scheduling so the first screen appears sooner.
         io.execute {
             val cached = repository.cached()
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) renderNews(cached)
             }
         }
+        io.execute { NewsSyncScheduler.apply(applicationContext) }
         if (appSettings.refreshOnOpen) refreshNews()
         if (appSettings.automaticUpdateCheck) checkForUpdates()
     }
