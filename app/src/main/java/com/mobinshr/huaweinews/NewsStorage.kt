@@ -65,8 +65,8 @@ class NewsStorage(context: Context) {
         val savedItems = items.take(AppSettings(appContext).maxSavedNews).toList()
         val array = JSONArray()
         savedItems.forEach { array.put(it.toJson()) }
-        preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
         synchronized(CACHE_LOCK) {
+            preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
             cachedItems = savedItems
         }
     }
@@ -93,8 +93,8 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun clear() {
-        preferences.edit().remove(KEY_ITEMS).apply()
         synchronized(CACHE_LOCK) {
+            preferences.edit().remove(KEY_ITEMS).apply()
             cachedItems = emptyList()
         }
     }
