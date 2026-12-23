@@ -52,17 +52,17 @@ jobs:
               raise SystemExit("Missing MOBIN_APPS_SIGNING_BUNDLE repository secret")
 
           headers = re.compile(
-              r"(?m)^[ \\t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \\t]*$"
+              r"(?m)^[ \t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \t]*$"
           )
 
           def read_value(name):
-              current = re.search(rf"(?m)^[ \\t]*{re.escape(name)}[ \\t]*$", bundle)
+              current = re.search(rf"(?m)^[ \t]*{re.escape(name)}[ \t]*$", bundle)
               if not current:
                   raise SystemExit(f"Signing bundle is missing {name}")
               start = current.end()
-              if bundle[start:start + 2] == "\\r\\n":
+              if bundle[start:start + 2] == "\r\n":
                   start += 2
-              elif bundle[start:start + 1] == "\\n":
+              elif bundle[start:start + 1] == "\n":
                   start += 1
               following = headers.search(bundle, start)
               end = following.start() if following else len(bundle)
@@ -71,7 +71,7 @@ jobs:
                   raise SystemExit(f"Signing bundle has an empty {name}")
               return value
 
-          encoded = re.sub(r"\\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
+          encoded = re.sub(r"\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
           keystore = base64.b64decode(encoded, validate=True)
           if not keystore:
               raise SystemExit("Decoded Mobin Apps keystore is empty")
@@ -93,9 +93,9 @@ jobs:
           )
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
-                  if "\\n" in value or "\\r" in value:
+                  if "\n" in value or "\r" in value:
                       raise SystemExit(f"Invalid multiline signing field: {key}")
-                  env_file.write(f"{key}={value}\\n")
+                  env_file.write(f"{key}={value}\n")
           print("Mobin Apps signing bundle parsed and keystore restored.")
           PY
 
