@@ -373,7 +373,7 @@ class SettingsActivity : AppCompatActivity() {
                     deleteTranslationModelButton.visibility = View.VISIBLE
                 } else {
                     translationModelStatusText.text = translationModelError?.let {
-                        "آخرین دانلود موفق نبود: $it\\nبرای تلاش دوباره، دکمهٔ زیر را بزن."
+                        "آخرین دانلود موفق نبود: $it\nبرای تلاش دوباره، دکمهٔ زیر را بزن."
                     } ?: "مدل هنوز دانلود نشده است؛ ترجمهٔ آفلاین تا دریافت مدل در دسترس نیست."
                     downloadTranslationModelButton.isEnabled = true
                     downloadTranslationModelButton.text = if (translationModelError == null) {
@@ -428,7 +428,7 @@ class SettingsActivity : AppCompatActivity() {
                 button.isEnabled = true
                 button.text = "تلاش دوباره برای دانلود مدل فارسی"
                 translationModelStatusText.text =
-                    "دانلود ناموفق بود: $translationModelError\\nاتصال Wi-Fi و فضای خالی دستگاه را بررسی کن؛ سپس دوباره تلاش کن."
+                    "دانلود ناموفق بود: $translationModelError\nاتصال Wi-Fi و فضای خالی دستگاه را بررسی کن؛ سپس دوباره تلاش کن."
                 deleteTranslationModelButton.isEnabled = false
                 deleteTranslationModelButton.visibility = View.GONE
                 Toast.makeText(this, "دانلود مدل ترجمه ناموفق بود؛ امکان تلاش دوباره وجود دارد.", Toast.LENGTH_LONG).show()
