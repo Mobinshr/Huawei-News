@@ -37,13 +37,6 @@
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="HUAWEI NEWS  •  تازه‌ترین خبرها"
-                android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
         </LinearLayout>
 
         <Button
@@ -71,13 +64,6 @@
         android:paddingEnd="18dp"
         android:paddingBottom="18dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="HUAWEI CENTRAL  /  NEWS"
-            android:textColor="#FFFFCDD2"
-            android:textSize="10sp"
-            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
@@ -88,14 +74,6 @@
             android:textSize="21sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:lineSpacingExtra="2dp"
-            android:text="خبرها، محصولات و تازه‌های فناوری را در یک خبرخوان مرتب دنبال کن."
-            android:textColor="#FFFBEAEC"
-            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
