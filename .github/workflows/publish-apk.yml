@@ -137,6 +137,7 @@ jobs:
             -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
 
       - name: Apply permanent Mobin Apps V1/V2/V3 signature
+        if: steps.version.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -157,6 +158,7 @@ jobs:
           mv "$SIGNED_APK" "$APK"
 
       - name: Verify APK signature and shared certificate fingerprint
+        if: steps.version.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -216,6 +218,7 @@ jobs:
             در صورت در دسترس نبودن ترجمهٔ آفلاین، متن خبر ممکن است برای ترجمه به سرویس MyMemory ارسال شود.
 
       - name: Keep only the latest five stable releases
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
