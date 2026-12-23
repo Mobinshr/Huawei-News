@@ -223,6 +223,28 @@ class SettingsActivity : Activity() {
             appSettings.keepScreenOnWhileReading
         ) { appSettings.keepScreenOnWhileReading = it }
 
+        val storage = NewsStorage(this)
+        val storageSection = section(
+            page,
+            "حافظه و نگهداری",
+            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
+        )
+        addChoiceRow(
+            storageSection,
+            "سقف خبرهای ذخیره‌شده",
+            "با تغییر این مقدار، قدیمی‌ترین خبرهای مازاد حذف می‌شوند؛ تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
+            AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
+            AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
+        ) { position ->
+            appSettings.maxSavedNews = AppSettings.SAVED_NEWS_LIMITS[position]
+            val count = NewsStorage(this).enforceLimit()
+            Toast.makeText(this, "$count خبر در حافظه نگهداری می‌شود.", Toast.LENGTH_SHORT).show()
+            recreate()
+        }
+        addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
+        addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
+
+
         val updateSection = section(
             page,
             "به‌روزرسانی برنامه",
@@ -245,27 +267,6 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(2), 0, dp(8))
         })
         addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
-
-        val storage = NewsStorage(this)
-        val storageSection = section(
-            page,
-            "حافظه و نگهداری",
-            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
-        )
-        addChoiceRow(
-            storageSection,
-            "سقف خبرهای ذخیره‌شده",
-            "با تغییر این مقدار، قدیمی‌ترین خبرهای مازاد حذف می‌شوند؛ تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
-            AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
-            AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
-        ) { position ->
-            appSettings.maxSavedNews = AppSettings.SAVED_NEWS_LIMITS[position]
-            val count = NewsStorage(this).enforceLimit()
-            Toast.makeText(this, "$count خبر در حافظه نگهداری می‌شود.", Toast.LENGTH_SHORT).show()
-            recreate()
-        }
-        addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
-        addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
 
         val maintenanceSection = section(page, "مدیریت تنظیمات", "تنظیمات را به حالت اولیه برگردان؛ خبرهای ذخیره‌شده پاک نمی‌شوند.")
         addActionButton(maintenanceSection, "بازنشانی همهٔ تنظیمات") { confirmResetSettings() }
