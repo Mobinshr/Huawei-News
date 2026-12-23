@@ -230,8 +230,8 @@ class SettingsActivity : Activity() {
             imageNetworkContainer,
             "بارگیری تصویر فقط روی شبکهٔ بدون هزینه",
             "برای کاهش مصرف اینترنت سیم‌کارت؛ هنگام اتصال به شبکهٔ هزینه‌دار تصویر نمایش داده نمی‌شود.",
-            appSettings.imagesWifiOnly
-        ) { appSettings.imagesWifiOnly = it }
+            appSettings.imagesOnUnmeteredNetworkOnly
+        ) { appSettings.imagesOnUnmeteredNetworkOnly = it }
         mediaSection.addView(imageNetworkContainer)
         imageNetworkContainer.visibility = if (appSettings.showNewsImages) View.VISIBLE else View.GONE
 
