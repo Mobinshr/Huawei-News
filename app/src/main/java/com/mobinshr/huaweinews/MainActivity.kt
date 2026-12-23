@@ -87,8 +87,9 @@ class MainActivity : Activity() {
     private fun renderNews(items: List<NewsItem>) {
         newsContainer.removeAllViews()
         emptyPanel.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        val orderedItems = NewsOrdering.sort(items, AppSettings(this).newestFirst)
-        orderedItems.take(30).forEachIndexed { index, item ->
+        val settings = AppSettings(this)
+        val orderedItems = NewsOrdering.sort(items, settings.newestFirst)
+        orderedItems.take(settings.homeNewsLimit).forEachIndexed { index, item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
