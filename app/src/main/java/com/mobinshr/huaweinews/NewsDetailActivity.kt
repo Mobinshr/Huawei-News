@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
@@ -21,10 +22,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import androidx.appcompat.app.AppCompatActivity
 
 class NewsDetailActivity : AppCompatActivity() {
@@ -34,6 +38,12 @@ class NewsDetailActivity : AppCompatActivity() {
     private lateinit var appSettings: AppSettings
     private lateinit var content: LinearLayout
     private val imageExecutor = Executors.newSingleThreadExecutor()
+    private var imageLoadTask: Future<*>? = null
+    private var imageLoadGeneration = 0
+    private var imageLoadUrl: String? = null
+    private var activeImageView: ImageView? = null
+    private var loadedImageUrl: String? = null
+    private var loadedImage: Bitmap? = null
     private var position: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,22 +152,55 @@ class NewsDetailActivity : AppCompatActivity() {
             onlyOnUnmetered = appSettings.imagesOnUnmeteredOnly,
             isUnmetered = imageNetworkIsUnmetered
         )
-        if (canLoadImages && !item.imageUrl.isNullOrBlank()) {
+        val imageUrl = item.imageUrl?.takeIf { canLoadImages && it.isNotBlank() }
+        if (imageUrl != null) {
             val image = ImageView(this).apply {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = "تصویر خبر"
+                setBackgroundColor(getColor(R.color.surface))
             }
             content.addView(image)
-            imageExecutor.execute {
-                val bitmap = runCatching {
-                    URL(item.imageUrl).openConnection().apply {
-                        connectTimeout = 10_000
-                        readTimeout = 15_000
-                    }.getInputStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-                if (bitmap != null && !isFinishing) runOnUiThread { image.setImageBitmap(bitmap) }
+            activeImageView = image
+
+            if (loadedImageUrl == imageUrl && loadedImage != null) {
+                image.setImageBitmap(loadedImage)
+            } else if (imageLoadUrl != imageUrl) {
+                imageLoadTask?.cancel(true)
+                loadedImage?.recycle()
+                loadedImage = null
+                loadedImageUrl = null
+                imageLoadGeneration += 1
+                val generation = imageLoadGeneration
+                imageLoadUrl = imageUrl
+                imageLoadTask = imageExecutor.submit {
+                    val bitmap = runCatching { decodeNewsImage(imageUrl) }.getOrNull()
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed &&
+                            generation == imageLoadGeneration && imageLoadUrl == imageUrl &&
+                            bitmap != null
+                        ) {
+                            loadedImage = bitmap
+                            loadedImageUrl = imageUrl
+                            activeImageView?.setImageBitmap(bitmap)
+                        } else {
+                            bitmap?.recycle()
+                            if (generation == imageLoadGeneration && bitmap == null) {
+                                imageLoadUrl = null
+                            }
+                        }
+                    }
+                }
             }
+        } else {
+            imageLoadGeneration += 1
+            imageLoadTask?.cancel(true)
+            imageLoadTask = null
+            imageLoadUrl = null
+            activeImageView = null
+            loadedImage?.recycle()
+            loadedImage = null
+            loadedImageUrl = null
         }
 
         content.addView(heading("ترجمهٔ فارسی"))
@@ -247,6 +290,56 @@ class NewsDetailActivity : AppCompatActivity() {
                 button.text = "تلاش دوباره برای ترجمه"
                 Toast.makeText(this, error ?: "ترجمه انجام نشد.", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    /**
+     * Telegram thumbnails can be much larger than the visible article image.
+     * Bound the compressed response and decode only near the on-screen resolution.
+     */
+    private fun decodeNewsImage(imageUrl: String): Bitmap? {
+        val connection = URL(imageUrl).openConnection()
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 15_000
+        try {
+            val bytes = connection.getInputStream().use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                var totalBytes = 0
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Image request was cancelled")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    totalBytes += count
+                    require(totalBytes <= MAX_IMAGE_BYTES) { "Image response exceeds the memory limit" }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            val targetWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(160))
+            val targetHeight = dp(190)
+            var sampleSize = 1
+            while (
+                bounds.outWidth / (sampleSize * 2) >= targetWidth &&
+                bounds.outHeight / (sampleSize * 2) >= targetHeight
+            ) {
+                sampleSize *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } finally {
+            (connection as? HttpURLConnection)?.disconnect()
         }
     }
 
@@ -364,8 +457,13 @@ class NewsDetailActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        imageLoadGeneration += 1
+        imageLoadTask?.cancel(true)
+        imageExecutor.shutdownNow()
+        loadedImage?.recycle()
+        loadedImage = null
+        activeImageView = null
         translator.close()
-        imageExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -375,5 +473,6 @@ class NewsDetailActivity : AppCompatActivity() {
         private const val MENU_COPY_SELECTED = 7101
         private const val MENU_TRANSLATE_SELECTED = 7102
         private const val MAX_SELECTED_TRANSLATION_CHARS = 1800
+        private const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
     }
 }
