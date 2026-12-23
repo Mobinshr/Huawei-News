@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -33,7 +34,12 @@ class NewsDetailActivity : Activity() {
         storage = NewsStorage(this)
         translator = TranslationEngine(this)
         appSettings = AppSettings(this)
-        items = storage.load()
+        items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
+
+        if (appSettings.keepScreenOnWhileReading) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
         val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
         val requestedPosition = requestedId?.let { id ->
             items.indexOfFirst { it.id == id }.takeIf { it >= 0 }
@@ -80,7 +86,7 @@ class NewsDetailActivity : Activity() {
 
         content.addView(TextView(this).apply {
             text = item.text.take(180)
-            textSize = 23f
+            textSize = (appSettings.articleFontSizeSp + 7).toFloat()
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.text_primary))
             setPadding(0, 0, 0, dp(12))
@@ -93,7 +99,7 @@ class NewsDetailActivity : Activity() {
             setPadding(0, 0, 0, dp(18))
         })
 
-        if (!item.imageUrl.isNullOrBlank()) {
+        if (appSettings.showNewsImages && !item.imageUrl.isNullOrBlank()) {
             val image = ImageView(this).apply {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -107,7 +113,7 @@ class NewsDetailActivity : Activity() {
                         readTimeout = 15_000
                     }.getInputStream().use { BitmapFactory.decodeStream(it) }
                 }.getOrNull()
-                if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
+                if (bitmap != null && !isFinishing) runOnUiThread { image.setImageBitmap(bitmap) }
             }
         }
 
@@ -139,8 +145,10 @@ class NewsDetailActivity : Activity() {
         content.addView(translateButton, matchWidth())
         if (translateAutomatically) translateCurrent(translateButton)
 
-        content.addView(heading("متن اصلی انگلیسی"))
-        content.addView(bodyText(item.text))
+        if (appSettings.showOriginalText) {
+            content.addView(heading("متن اصلی انگلیسی"))
+            content.addView(bodyText(item.text))
+        }
 
         content.addView(Button(this).apply {
             text = "مشاهدهٔ پست اصلی در تلگرام"
@@ -185,7 +193,8 @@ class NewsDetailActivity : Activity() {
         translator.translate(item.text) { translated, error ->
             if (translated != null) {
                 storage.saveTranslation(item.id, translated)
-                items = storage.load()
+                items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
+                position = items.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
                 render()
             } else {
                 button.isEnabled = true
@@ -205,7 +214,7 @@ class NewsDetailActivity : Activity() {
 
     private fun bodyText(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 16f
+        textSize = appSettings.articleFontSizeSp.toFloat()
         setTextColor(getColor(R.color.text_primary))
         setLineSpacing(dp(5).toFloat(), 1f)
         setPadding(dp(16), dp(15), dp(16), dp(15))
