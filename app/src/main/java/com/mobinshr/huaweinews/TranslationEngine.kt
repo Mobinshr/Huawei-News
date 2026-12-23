@@ -42,9 +42,21 @@ class TranslationEngine(context: Context) {
                 val translated = if (!localResult.isNullOrBlank()) {
                     localResult
                 } else {
-                    if (!AppSettings(appContext).onlineTranslationFallback) {
+                    val settings = AppSettings(appContext)
+                    if (!settings.onlineTranslationFallback) {
                         throw IllegalStateException(
                             "مدل ترجمهٔ آفلاین در دسترس نیست و ترجمهٔ آنلاین هم در تنظیمات غیرفعال است."
+                        )
+                    }
+                    val unmetered = NetworkPolicy.isCurrentNetworkUnmetered(appContext)
+                    if (!NetworkRules.canUseOnlineTranslation(
+                            fallbackEnabled = true,
+                            onlyOnUnmetered = settings.onlineTranslationUnmeteredOnly,
+                            isUnmetered = unmetered
+                        )
+                    ) {
+                        throw IllegalStateException(
+                            "ترجمهٔ آنلاین در تنظیمات به اتصال غیرمصرفی محدود شده است؛ Wi-Fi یا شبکهٔ بدون هزینه را وصل کن."
                         )
                     }
                     translateOnlineFallback(text)

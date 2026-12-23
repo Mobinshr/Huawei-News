@@ -109,8 +109,8 @@ class SettingsActivity : Activity() {
         }
         addSwitchRow(
             intervalContainer,
-            "فقط شبکهٔ بدون هزینه (مثل Wi-Fi)",
-            "برای جلوگیری از مصرف اینترنت سیم‌کارت؛ اجرای همگام‌سازی به اتصال شبکهٔ نامحدود وابسته می‌شود.",
+            "فقط اتصال غیرمصرفی (معمولاً Wi-Fi)",
+            "همگام‌سازی فقط روی شبکه‌ای اجرا می‌شود که اندروید آن را بدون هزینه تشخیص دهد؛ این الزاماً به معنی Wi-Fi نیست.",
             appSettings.syncOnUnmeteredNetwork
         ) {
             appSettings.syncOnUnmeteredNetwork = it
@@ -121,14 +121,13 @@ class SettingsActivity : Activity() {
 
         addChoiceRow(
             newsSection,
-            "حداکثر خبرهای نگهداری‌شده",
-            "با رسیدن به این حد، خبرهای قدیمی‌تر از حافظهٔ محلی حذف می‌شوند.",
-            AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
-            AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
+            "تعداد خبرهای صفحهٔ اصلی",
+            "فقط تعداد کارت‌های قابل‌مشاهده در صفحهٔ اصلی تغییر می‌کند؛ خبرهای ذخیره‌شده حذف نمی‌شوند.",
+            AppSettings.HOME_NEWS_LIMITS.map { "$it خبر" },
+            AppSettings.HOME_NEWS_LIMITS.indexOf(appSettings.homeNewsLimit).coerceAtLeast(0)
         ) { position ->
-            appSettings.maxSavedNews = AppSettings.SAVED_NEWS_LIMITS[position]
-            val count = NewsStorage(this).enforceLimit()
-            Toast.makeText(this, "$count خبر در حافظه نگهداری می‌شود.", Toast.LENGTH_SHORT).show()
+            appSettings.homeNewsLimit = AppSettings.HOME_NEWS_LIMITS[position]
+            Toast.makeText(this, "تعداد خبرهای صفحهٔ اصلی ذخیره شد.", Toast.LENGTH_SHORT).show()
         }
 
         addChoiceRow(
@@ -152,12 +151,53 @@ class SettingsActivity : Activity() {
             appSettings.automaticTranslation
         ) { appSettings.automaticTranslation = it }
 
+        val onlineTranslationNetworkContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(2), 0, dp(4))
+        }
         addSwitchRow(
             translationSection,
             "استفاده از ترجمهٔ آنلاین جایگزین",
-            "فقط با روشن‌کردن این گزینه، متن خبر به سرویس MyMemory فرستاده می‌شود؛ این گزینه به‌طور پیش‌فرض خاموش است.",
+            "در صورت شکست ترجمهٔ روی دستگاه، متن خبر برای ترجمه به MyMemory ارسال می‌شود. این گزینه به‌طور پیش‌فرض خاموش است.",
             appSettings.onlineTranslationFallback
-        ) { appSettings.onlineTranslationFallback = it }
+        ) {
+            appSettings.onlineTranslationFallback = it
+            onlineTranslationNetworkContainer.visibility = if (it) View.VISIBLE else View.GONE
+        }
+        addSwitchRow(
+            onlineTranslationNetworkContainer,
+            "فقط روی اتصال غیرمصرفی",
+            "برای جلوگیری از ارسال متن خبر از طریق اینترنت سیم‌کارت؛ شبکهٔ فعال باید از دید اندروید بدون هزینه باشد.",
+            appSettings.onlineTranslationUnmeteredOnly
+        ) { appSettings.onlineTranslationUnmeteredOnly = it }
+        translationSection.addView(onlineTranslationNetworkContainer)
+        onlineTranslationNetworkContainer.visibility =
+            if (appSettings.onlineTranslationFallback) View.VISIBLE else View.GONE
+
+        val dataSection = section(page, "تصاویر و مصرف اینترنت", "کنترل دریافت تصاویر و محدودکردن مصرف داده.")
+        val imageNetworkContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        addSwitchRow(
+            dataSection,
+            "نمایش تصاویر خبر",
+            "تصویر خبر در صفحهٔ جزئیات بارگیری شود.",
+            appSettings.showNewsImages
+        ) {
+            appSettings.showNewsImages = it
+            imageNetworkContainer.visibility = if (it) View.VISIBLE else View.GONE
+        }
+        addSwitchRow(
+            imageNetworkContainer,
+            "بارگیری تصویر فقط روی اتصال غیرمصرفی",
+            "وقتی شبکهٔ فعال مصرفی باشد، تصویر دانلود نمی‌شود؛ متن خبر همچنان در دسترس است.",
+            appSettings.imagesOnUnmeteredOnly
+        ) { appSettings.imagesOnUnmeteredOnly = it }
+        dataSection.addView(imageNetworkContainer)
+        imageNetworkContainer.visibility = if (appSettings.showNewsImages) View.VISIBLE else View.GONE
 
         val readingSection = section(page, "مطالعه و نمایش", "ظاهر صفحهٔ جزئیات خبر را مطابق سلیقه‌ات تنظیم کن.")
         addChoiceRow(
@@ -178,17 +218,32 @@ class SettingsActivity : Activity() {
 
         addSwitchRow(
             readingSection,
-            "نمایش تصاویر خبر",
-            "با خاموش‌کردن این گزینه، تصاویر داخل صفحهٔ خبر بارگیری نمی‌شوند و مصرف داده کمتر می‌شود.",
-            appSettings.showNewsImages
-        ) { appSettings.showNewsImages = it }
-
-        addSwitchRow(
-            readingSection,
             "روشن ماندن صفحه هنگام مطالعه",
             "تا وقتی صفحهٔ خبر باز است، نمایشگر به‌خاطر زمان خاموشی خودکار خاموش نمی‌شود.",
             appSettings.keepScreenOnWhileReading
         ) { appSettings.keepScreenOnWhileReading = it }
+
+        val storage = NewsStorage(this)
+        val storageSection = section(
+            page,
+            "حافظه و نگهداری",
+            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
+        )
+        addChoiceRow(
+            storageSection,
+            "سقف خبرهای ذخیره‌شده",
+            "با تغییر این مقدار، قدیمی‌ترین خبرهای مازاد حذف می‌شوند؛ تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
+            AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
+            AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
+        ) { position ->
+            appSettings.maxSavedNews = AppSettings.SAVED_NEWS_LIMITS[position]
+            val count = NewsStorage(this).enforceLimit()
+            Toast.makeText(this, "$count خبر در حافظه نگهداری می‌شود.", Toast.LENGTH_SHORT).show()
+            recreate()
+        }
+        addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
+        addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
+
 
         val updateSection = section(
             page,
@@ -213,15 +268,6 @@ class SettingsActivity : Activity() {
         })
         addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
 
-        val storage = NewsStorage(this)
-        val storageSection = section(
-            page,
-            "حافظهٔ برنامه",
-            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
-        )
-        addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
-        addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
-
         val maintenanceSection = section(page, "مدیریت تنظیمات", "تنظیمات را به حالت اولیه برگردان؛ خبرهای ذخیره‌شده پاک نمی‌شوند.")
         addActionButton(maintenanceSection, "بازنشانی همهٔ تنظیمات") { confirmResetSettings() }
 
@@ -231,7 +277,7 @@ class SettingsActivity : Activity() {
             "اخبار هواوی · نسخهٔ " + BuildConfig.VERSION_NAME
         )
         aboutSection.addView(TextView(this).apply {
-            text = "این برنامه مستقل و غیررسمی و برای استفادهٔ شخصی ساخته شده است و وابستگی یا تأیید رسمی از طرف هواوی ندارد. خبرها از پیش‌نمایش عمومی تلگرام دریافت می‌شوند. تشخیص زبان روی دستگاه انجام می‌شود. ترجمهٔ آنلاین به‌طور پیش‌فرض خاموش است و فقط با فعال‌کردن دستی، متن خبر به MyMemory ارسال می‌شود."
+            text = "این برنامه مستقل و غیررسمی است. خبرها از پیش‌نمایش عمومی تلگرام دریافت می‌شوند. تشخیص زبان روی دستگاه انجام می‌شود. ترجمهٔ آنلاین فقط با انتخاب کاربر فعال می‌شود و می‌توان ارسال متن به MyMemory را به شبکهٔ غیرمصرفی محدود کرد."
             textSize = 12f
             setTextColor(getColor(R.color.text_secondary))
             setLineSpacing(dp(3).toFloat(), 1f)
