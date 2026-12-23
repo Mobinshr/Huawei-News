@@ -28,6 +28,22 @@ class AppSettings(context: Context) {
                 .apply()
         }
 
+    var syncOnUnmeteredNetwork: Boolean
+        get() = preferences.getBoolean("sync_on_unmetered_network", false)
+        set(value) = preferences.edit().putBoolean("sync_on_unmetered_network", value).apply()
+
+    var maxSavedNews: Int
+        get() = preferences.getInt("max_saved_news", 100).takeIf { it in SAVED_NEWS_LIMITS } ?: 100
+        set(value) {
+            preferences.edit()
+                .putInt("max_saved_news", value.takeIf { it in SAVED_NEWS_LIMITS } ?: 100)
+                .apply()
+        }
+
+    var newestFirst: Boolean
+        get() = preferences.getBoolean("newest_first", true)
+        set(value) = preferences.edit().putBoolean("newest_first", value).apply()
+
     var automaticTranslation: Boolean
         get() = preferences.getBoolean("automatic_translation", true)
         set(value) = preferences.edit().putBoolean("automatic_translation", value).apply()
@@ -36,12 +52,38 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean("online_translation_fallback", false)
         set(value) = preferences.edit().putBoolean("online_translation_fallback", value).apply()
 
+    var articleFontSizeSp: Int
+        get() = preferences.getInt("article_font_size_sp", 16).takeIf { it in ARTICLE_FONT_SIZES } ?: 16
+        set(value) {
+            preferences.edit()
+                .putInt("article_font_size_sp", value.takeIf { it in ARTICLE_FONT_SIZES } ?: 16)
+                .apply()
+        }
+
+    var showOriginalText: Boolean
+        get() = preferences.getBoolean("show_original_text", true)
+        set(value) = preferences.edit().putBoolean("show_original_text", value).apply()
+
+    var showNewsImages: Boolean
+        get() = preferences.getBoolean("show_news_images", true)
+        set(value) = preferences.edit().putBoolean("show_news_images", value).apply()
+
+    var keepScreenOnWhileReading: Boolean
+        get() = preferences.getBoolean("keep_screen_on_while_reading", false)
+        set(value) = preferences.edit().putBoolean("keep_screen_on_while_reading", value).apply()
+
     var automaticUpdateCheck: Boolean
         get() = preferences.getBoolean("automatic_update_check", true)
         set(value) = preferences.edit().putBoolean("automatic_update_check", value).apply()
 
+    fun resetToDefaults() {
+        preferences.edit().clear().apply()
+    }
+
     companion object {
         val SYNC_INTERVALS = listOf(6, 12, 24)
+        val SAVED_NEWS_LIMITS = listOf(50, 100, 200)
+        val ARTICLE_FONT_SIZES = listOf(14, 16, 18, 20)
     }
 }
 
@@ -57,8 +99,13 @@ object NewsSyncScheduler {
             return
         }
 
+        val networkType = if (settings.syncOnUnmeteredNetwork) {
+            NetworkType.UNMETERED
+        } else {
+            NetworkType.CONNECTED
+        }
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(networkType)
             .build()
         val request = PeriodicWorkRequestBuilder<NewsSyncWorker>(
             settings.syncIntervalHours.toLong(),
