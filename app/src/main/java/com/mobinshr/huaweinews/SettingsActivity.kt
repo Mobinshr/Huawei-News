@@ -282,14 +282,12 @@ class SettingsActivity : Activity() {
         }
         spinner.adapter = adapter
         spinner.setSelection(selectedIndex.coerceIn(options.indices))
-        var firstSelection = true
+        var currentSelection = selectedIndex
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (firstSelection) {
-                    firstSelection = false
-                    return
-                }
+                if (position == currentSelection) return
+                currentSelection = position
                 onSelected(position)
             }
         }
