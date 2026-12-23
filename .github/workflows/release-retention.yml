@@ -1,0 +1,50 @@
+name: Release Retention
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-retention
+  cancel-in-progress: false
+
+jobs:
+  keep-latest-five:
+    name: Keep only the latest five stable releases
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete releases older than the latest five
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          releases_json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | jq 'add')"
+
+          mapfile -t old_tags < <(
+            jq -r '
+              map(select(.draft == false and .prerelease == false and .published_at != null))
+              | sort_by(.published_at)
+              | reverse
+              | .[5:]
+              | .[].tag_name
+            ' <<< "$releases_json"
+          )
+
+          if (( ${#old_tags[@]} == 0 )); then
+            echo "Five or fewer stable releases found. Nothing to delete."
+            exit 0
+          fi
+
+          for tag in "${old_tags[@]}"; do
+            [[ -n "$tag" ]] || continue
+            echo "Deleting old release and tag: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+
+          echo "Release retention completed. The five newest stable releases are kept."
