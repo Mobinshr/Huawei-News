@@ -239,7 +239,7 @@ jobs:
             ## نکتهٔ حریم خصوصی
             MyMemory به‌طور پیش‌فرض غیرفعال است؛ تنها در صورت فعال‌سازی دستی، متن خبر برای ترجمه ارسال می‌شود.
 
-      - name: Keep only the latest five stable releases
+      - name: Keep only the latest three stable releases
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -252,7 +252,7 @@ jobs:
               map(select(.draft == false and .prerelease == false and .published_at != null))
               | sort_by(.published_at)
               | reverse
-              | .[5:]
+              | .[3:]
               | .[].tag_name
             ' <<< "$releases_json"
           )
