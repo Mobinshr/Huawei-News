@@ -140,6 +140,11 @@ class NewsDetailActivity : AppCompatActivity() {
             isAllCaps = false
             setOnClickListener { shareCurrentNews(item) }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        for (index in 0 until actions.childCount) {
+            (actions.getChildAt(index) as? Button)?.let {
+                NewsUi.styleButton(it, primary = index == 1)
+            }
+        }
         content.addView(actions, matchWidth())
 
         content.addView(TextView(this).apply {
@@ -180,7 +185,9 @@ class NewsDetailActivity : AppCompatActivity() {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = "تصویر خبر"
-                setBackgroundColor(getColor(R.color.surface))
+                background = NewsUi.surfaceCard(this@NewsDetailActivity, 18)
+                clipToOutline = true
+                elevation = dp(1).toFloat()
             }
             content.addView(image)
             activeImageView = image
@@ -246,7 +253,7 @@ class NewsDetailActivity : AppCompatActivity() {
                 needsTranslation -> "ترجمهٔ خبر"
                 else -> "ترجمهٔ دوباره"
             }
-            isAllCaps = false
+            NewsUi.styleButton(this, primary = true)
             setOnClickListener { translateCurrent(this) }
             isEnabled = !translateAutomatically
         }
@@ -260,7 +267,7 @@ class NewsDetailActivity : AppCompatActivity() {
 
         content.addView(Button(this).apply {
             text = "مشاهدهٔ پست اصلی در تلگرام"
-            isAllCaps = false
+            NewsUi.styleButton(this, primary = false)
             setOnClickListener {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.postUrl))) }
                     .onFailure { Toast.makeText(this@NewsDetailActivity, "باز کردن لینک ممکن نشد.", Toast.LENGTH_SHORT).show() }
@@ -277,7 +284,7 @@ class NewsDetailActivity : AppCompatActivity() {
         }
         navigation.addView(Button(this).apply {
             text = "قدیمی‌تر"
-            isAllCaps = false
+            NewsUi.styleButton(this, primary = false)
             isEnabled = olderPosition in items.indices
             setOnClickListener {
                 position = olderPosition
@@ -287,7 +294,7 @@ class NewsDetailActivity : AppCompatActivity() {
         navigation.addView(View(this), LinearLayout.LayoutParams(dp(12), 1))
         navigation.addView(Button(this).apply {
             text = "جدیدتر"
-            isAllCaps = false
+            NewsUi.styleButton(this, primary = false)
             isEnabled = newerPosition in items.indices
             setOnClickListener {
                 position = newerPosition
@@ -359,10 +366,10 @@ class NewsDetailActivity : AppCompatActivity() {
 
     private fun heading(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 16f
+        textSize = 17f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(getColor(R.color.text_primary))
-        setPadding(0, dp(20), 0, dp(8))
+        setPadding(0, dp(22), 0, dp(10))
     }
 
     private fun bodyText(text: String, allowSelectionTranslation: Boolean = false) = TextView(this).apply {
@@ -370,8 +377,8 @@ class NewsDetailActivity : AppCompatActivity() {
         textSize = appSettings.articleFontSizeSp.toFloat()
         setTextColor(getColor(R.color.text_primary))
         setLineSpacing(dp(5).toFloat(), 1f)
-        setPadding(dp(16), dp(15), dp(16), dp(15))
-        background = getDrawable(R.drawable.empty_panel)
+        setPadding(dp(18), dp(17), dp(18), dp(17))
+        background = NewsUi.surfaceCard(this@NewsDetailActivity, 18)
         if (allowSelectionTranslation) {
             setTextIsSelectable(true)
             setCustomSelectionActionModeCallback(object : ActionMode.Callback {

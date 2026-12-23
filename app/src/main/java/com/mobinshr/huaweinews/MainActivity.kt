@@ -46,16 +46,31 @@ class MainActivity : AppCompatActivity() {
         newsContainer = findViewById(R.id.newsContainer)
         val headerView = layoutInflater.inflate(R.layout.header_main, newsContainer, false)
         emptyPanel = headerView.findViewById(R.id.emptyPanel)
-        headerView.findViewById<Button>(R.id.buttonSettings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        headerView.findViewById<Button>(R.id.buttonSettings).apply {
+            NewsUi.styleButton(this, primary = false)
+            text = "⚙"
+            textSize = 19f
+            setPadding(0, 0, 0, 0)
+            contentDescription = "تنظیمات"
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
-        headerView.findViewById<Button>(R.id.buttonFavorites).setOnClickListener {
-            startActivity(Intent(this, LibraryActivity::class.java)
-                .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_FAVORITES))
+        headerView.findViewById<Button>(R.id.buttonFavorites).apply {
+            NewsUi.styleButton(this, primary = false)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, LibraryActivity::class.java)
+                    .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_FAVORITES))
+            }
         }
-        headerView.findViewById<Button>(R.id.buttonHistory).setOnClickListener {
-            startActivity(Intent(this, LibraryActivity::class.java)
-                .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_HISTORY))
+        headerView.findViewById<Button>(R.id.buttonHistory).apply {
+            NewsUi.styleButton(this, primary = false)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, LibraryActivity::class.java)
+                    .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_HISTORY))
+            }
+        }
+        headerView.findViewById<Button>(R.id.buttonRefresh).apply {
+            NewsUi.styleButton(this, primary = true)
+            setOnClickListener { refreshNews() }
         }
         newsContainer.addHeaderView(headerView, null, false)
         newsAdapter = NewsAdapter()
@@ -153,10 +168,10 @@ class MainActivity : AppCompatActivity() {
                 (convertView.tag as? NewsRowHolder) ?: createRowHolder()
             }
             val item = getItem(position)
-            holder.title.text = item.text.take(125) + if (item.text.length > 125) "…" else ""
-            holder.subtitle.text = item.translatedText?.take(145)
-                ?: "برای خواندن متن کامل و ترجمه، باز کن"
-            holder.publishedAt.text = item.publishedAt.ifBlank { "@HuaweiCentral" }
+            holder.title.text = item.text.take(220) + if (item.text.length > 220) "…" else ""
+            holder.subtitle.text = item.translatedText?.take(170)
+                ?: "ترجمهٔ فارسی هنوز آماده نیست؛ برای خواندن خبر باز کن."
+            holder.publishedAt.text = "انتشار · " + item.publishedAt.ifBlank { "زمان نامشخص" }
             holder.root.setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, NewsDetailActivity::class.java)
@@ -171,25 +186,41 @@ class MainActivity : AppCompatActivity() {
             val card = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = getDrawable(R.drawable.empty_panel)
+                setPadding(dp(17), dp(16), dp(17), dp(16))
+                background = NewsUi.surfaceCard(this@MainActivity, 20)
+                elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
             }
+            val source = TextView(this@MainActivity).apply {
+                text = "HUAWEI CENTRAL"
+                textSize = 10f
+                letterSpacing = 0.08f
+                setTextColor(getColor(R.color.blue_700))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
             val title = TextView(this@MainActivity).apply {
-                textSize = 15f
+                textSize = 16f
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(getColor(R.color.text_primary))
                 setTypeface(null, android.graphics.Typeface.BOLD)
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(0, dp(9), 0, dp(6))
             }
             val subtitle = TextView(this@MainActivity).apply {
                 textSize = 13f
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(getColor(R.color.text_secondary))
-                setPadding(0, dp(7), 0, dp(7))
+                setLineSpacing(dp(2).toFloat(), 1f)
             }
             val publishedAt = TextView(this@MainActivity).apply {
                 textSize = 11f
                 setTextColor(getColor(R.color.blue_700))
+                setPadding(0, dp(11), 0, 0)
             }
+            card.addView(source)
             card.addView(title)
             card.addView(subtitle)
             card.addView(publishedAt)
