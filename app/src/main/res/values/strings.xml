@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">اخبار هواوی</string>
+    <string name="app_subtitle">خبرهای هواوی، ساده و فارسی</string>
+    <string name="source_label">منبع خبر · @HuaweiCentral</string>
+    <string name="welcome_title">دنیای هواوی را دنبال کن</string>
+    <string name="welcome_description">خبرهای تازهٔ هواوی را در یک خبرخوان فارسی و مرتب دنبال کن. این نسخه، پوستهٔ اولیهٔ برنامه است.</string>
+    <string name="open_channel">مشاهدهٔ کانال اصلی</string>
+    <string name="latest_news">آخرین خبرها</string>
+    <string name="refresh">به‌روزرسانی</string>
+    <string name="empty_title">هنوز خبری دریافت نشده</string>
+    <string name="empty_description">اتصال مستقیم به پست‌های کانال و ترجمهٔ فارسی در مرحلهٔ بعدی توسعه اضافه می‌شود.</string>
+    <string name="footer_note">نسخهٔ اولیه · مخصوص استفادهٔ شخصی</string>
+    <string name="refresh_not_ready">دریافت خودکار خبر هنوز فعال نشده است.</string>
+    <string name="no_browser_found">مرورگری برای باز کردن کانال پیدا نشد.</string>
+</resources>

@@ -1,0 +1,62 @@
+name: Build and publish APK
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish Huawei News APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Validate release tag and calculate version code
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tags must look like v1.2.3"
+            exit 1
+          fi
+          IFS='.' read -r major minor patch <<< "$version"
+          if (( major > 999 || minor > 999 || patch > 999 )); then
+            echo "Version components must be between 0 and 999."
+            exit 1
+          fi
+          version_code=$((major * 1000000 + minor * 1000 + patch))
+          echo "app_version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+      - name: Build installable debug-signed APK
+        run: |
+          ./gradlew --no-daemon clean assembleDebug \
+            -PAPP_VERSION="${{ steps.version.outputs.app_version }}" \
+            -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
+      - name: Prepare single APK release asset
+        run: |
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Huawei-News.apk
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Huawei News ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: release/Huawei-News.apk
