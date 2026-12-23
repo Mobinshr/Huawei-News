@@ -266,7 +266,7 @@ class NewsDetailActivity : AppCompatActivity() {
         setPadding(dp(16), dp(15), dp(16), dp(15))
         background = getDrawable(R.drawable.empty_panel)
         if (allowSelectionTranslation) {
-            textIsSelectable = true
+            setTextIsSelectable(true)
             setCustomSelectionActionModeCallback(object : ActionMode.Callback {
                 override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                     menu.add(0, MENU_COPY_SELECTED, 0, "کپی متن")
