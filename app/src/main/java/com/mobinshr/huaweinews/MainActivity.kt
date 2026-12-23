@@ -61,8 +61,8 @@ class MainActivity : AppCompatActivity() {
         newsAdapter = NewsAdapter()
         newsContainer.adapter = newsAdapter
 
-        NewsSyncScheduler.apply(this)
         val appSettings = AppSettings(this)
+        io.execute { NewsSyncScheduler.apply(applicationContext) }
 
         // Read the persisted news away from the UI thread so a large cache cannot stall startup.
         io.execute {
