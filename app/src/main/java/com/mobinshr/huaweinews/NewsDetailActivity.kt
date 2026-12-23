@@ -32,8 +32,9 @@ import java.util.concurrent.Future
 import androidx.appcompat.app.AppCompatActivity
 
 class NewsDetailActivity : AppCompatActivity() {
-    private lateinit var items: List<NewsItem>
+    private var items: List<NewsItem> = emptyList()
     private lateinit var storage: NewsStorage
+    private lateinit var userLibrary: UserLibrary
     private lateinit var translator: TranslationEngine
     private lateinit var appSettings: AppSettings
     private lateinit var content: LinearLayout
@@ -45,28 +46,18 @@ class NewsDetailActivity : AppCompatActivity() {
     private var loadedImageUrl: String? = null
     private var loadedImage: Bitmap? = null
     private var position: Int = 0
+    private var lastRecordedNewsId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         storage = NewsStorage(this)
+        userLibrary = UserLibrary(this)
         translator = TranslationEngine(this)
         appSettings = AppSettings(this)
-        items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
 
         if (appSettings.keepScreenOnWhileReading) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-
-        val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
-        val requestedPosition = requestedId?.let { id ->
-            items.indexOfFirst { it.id == id }.takeIf { it >= 0 }
-        }
-        position = (requestedPosition ?: intent.getIntExtra(EXTRA_POSITION, 0))
-            .coerceIn(0, (items.size - 1).coerceAtLeast(0))
-        if (items.isEmpty()) {
-            finish()
-            return
         }
 
         val scroll = ScrollView(this).apply {
@@ -78,15 +69,46 @@ class NewsDetailActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
+        content.addView(TextView(this).apply {
+            text = "در حال بارگذاری خبر..."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(36), 0, dp(36))
+        })
         scroll.addView(content)
         setContentView(scroll)
-        render()
+
+        val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
+        val requestedPosition = intent.getIntExtra(EXTRA_POSITION, 0)
+        // Reading the JSON cache can involve hundreds of records; keep parsing off the UI thread.
+        imageExecutor.execute {
+            val loadedItems = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
+            val requestedIdPosition = requestedId?.let { id ->
+                loadedItems.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+            }
+            val selectedPosition = (requestedIdPosition ?: requestedPosition)
+                .coerceIn(0, (loadedItems.size - 1).coerceAtLeast(0))
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (loadedItems.isEmpty()) {
+                    finish()
+                    return@runOnUiThread
+                }
+                items = loadedItems
+                position = selectedPosition
+                render()
+            }
+        }
     }
 
     private fun render() {
         content.removeAllViews()
         val item = items[position]
-        UserLibrary(this).recordRead(item.id)
+        if (lastRecordedNewsId != item.id) {
+            userLibrary.recordRead(item.id)
+            lastRecordedNewsId = item.id
+        }
         val needsTranslation = item.translatedText.isNullOrBlank()
         val translateAutomatically = needsTranslation && appSettings.automaticTranslation
 
@@ -101,10 +123,10 @@ class NewsDetailActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         actions.addView(Button(this).apply {
-            text = if (UserLibrary(this@NewsDetailActivity).isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
+            text = if (userLibrary.isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
             isAllCaps = false
             setOnClickListener {
-                val added = UserLibrary(this@NewsDetailActivity).toggleFavorite(item.id)
+                val added = userLibrary.toggleFavorite(item.id)
                 text = if (added) "★ نشان‌شده" else "☆ نشان‌کردن"
                 Toast.makeText(
                     this@NewsDetailActivity,
@@ -280,10 +302,13 @@ class NewsDetailActivity : AppCompatActivity() {
         button.isEnabled = false
         button.text = "در حال ترجمه..."
         translator.translate(item.text) { translated, error ->
+            if (isFinishing || isDestroyed) return@translate
             if (translated != null) {
                 storage.saveTranslation(item.id, translated)
-                items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
-                position = items.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                // Update the in-memory article instead of re-reading and sorting the full JSON cache.
+                items = items.map { current ->
+                    if (current.id == item.id) current.copy(translatedText = translated) else current
+                }
                 render()
             } else {
                 button.isEnabled = true
