@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-signing-\${{ github.ref }}
+  group: verify-signing-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
 
       - name: Restore permanent Mobin Apps signing key
         env:
-          MOBIN_APPS_SIGNING_BUNDLE: \${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
+          MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
         shell: bash
         run: |
           set -euo pipefail
