@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
                 val items = repository.refresh()
                 runOnUiThread {
                     refreshInProgress = false
-                    renderNews(items)
+                    if (!isFinishing && !isDestroyed) renderNews(items)
                 }
             } catch (_: Exception) {
                 val cached = repository.cached()
