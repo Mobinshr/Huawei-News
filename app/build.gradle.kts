@@ -30,10 +30,13 @@ android {
         create("release") {
             if (!releaseKeystorePath.isNullOrBlank()) {
                 storeFile = file(releaseKeystorePath)
-                storePassword = releaseKeystorePassword ?: ""
-                keyAlias = releaseKeyAlias ?: ""
-                keyPassword = releaseKeyPassword ?: ""
+                storePassword = releaseKeystorePassword.orEmpty()
+                keyAlias = releaseKeyAlias.orEmpty()
+                keyPassword = releaseKeyPassword.orEmpty()
             }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 

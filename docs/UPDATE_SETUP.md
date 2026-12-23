@@ -1,41 +1,33 @@
-# راه‌اندازی امضای ثابت برای به‌روزرسانی داخلی
+# راه‌اندازی امضای مشترک Mobin Apps برای به‌روزرسانی داخلی
 
-به‌روزرسانی APK روی نسخهٔ نصب‌شده فقط زمانی موفق می‌شود که هر دو APK با همان گواهی امضا شده باشند. کلید امضا را هرگز داخل مخزن عمومی Commit نکنید.
+این پروژه باید از همان کلید دائمی Mobin Apps استفاده کند که برای سایر برنامه‌هایت فعال است. **کلید جدید نساز و گواهی را عوض نکن.**
 
-## ۱. ساخت keystore
+## Secret موردنیاز
 
-با JDK، یک کلید شخصی بسازید و مقادیر رمز را در محل امن نگه دارید:
-```bash
-keytool -genkeypair -v -keystore huawei-news-release.jks -alias huawei-news -keyalg RSA -keysize 2048 -validity 10000
-```
+در مخزن `Mobinshr/Huawei-News` به مسیر Settings → Secrets and variables → Actions برو. همان Repository Secret مشترک را که در پروژه‌های Mobin Apps استفاده می‌شود، به این مخزن نیز اضافه کن:
 
-این فایل را در چند محل امن پشتیبان‌گیری کنید. اگر کلید را گم کنید، امکان به‌روزرسانی نصب‌های قبلی با امضای جدید وجود ندارد؛ کاربران باید برنامه را حذف و دوباره نصب کنند.
+- نام دقیق: `MOBIN_APPS_SIGNING_BUNDLE`
+- مقدار: همان متن کامل signing bundle مشترک فعلی؛ آن را دوباره تولید یا ویرایش نکن.
 
-## ۲. GitHub Repository Secrets
+این Bundle شامل چهار فیلد زیر است که Workflow آن‌ها را در runner به‌صورت امن استخراج می‌کند:
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
 
-در مخزن `Mobinshr/Huawei-News` به مسیر Settings → Secrets and variables → Actions بروید و این چهار Repository Secret را بسازید:
+مقادیر رمز هرگز در log چاپ نمی‌شوند. فقط اثر انگشت گواهی APK و وضعیت V1/V2/V3 برای تأیید یکسان بودن کلید گزارش می‌شود.
 
-- `ANDROID_KEYSTORE_BASE64`: محتوای فایل keystore به شکل Base64
-- `ANDROID_KEYSTORE_PASSWORD`: رمز keystore
-- `ANDROID_KEY_ALIAS`: مقدار alias (در نمونه بالا `huawei-news`)
-- `ANDROID_KEY_PASSWORD`: رمز کلید
+## به‌روزرسانی داخل برنامه
 
-Linux:
-```bash
-base64 -w 0 huawei-news-release.jks
-```
+برای اینکه نصب نسخهٔ جدید روی نسخهٔ قبلی کار کند، تمام APKهای پایدار Huawei News باید با همین گواهی Mobin Apps امضا شوند. Workflow انتشار و Workflow بررسی امضا هر دو از `MOBIN_APPS_SIGNING_BUNDLE` استفاده می‌کنند.
 
-macOS:
-```bash
-base64 huawei-news-release.jks | tr -d '\\n'
-```
+Artifactهای Debug کلید جداگانه دارند و نسخهٔ Release را به‌روزرسانی نمی‌کنند. بعد از نصب اولین نسخهٔ پایدار امضاشده با Mobin Apps، انتشارهای بعدی با همان کلید داخل برنامه قابل دریافت و نصب هستند.
 
-مقدار خروجی را به‌عنوان `ANDROID_KEYSTORE_BASE64` قرار دهید. فایل اصلی را امن نگه دارید.
+## امنیت
 
-## ۳. اولین نصب
+- فایل keystore و رمزها را در مخزن Commit نکن.
+- signing bundle را در Release یا Artifact قرار نده.
+- از چرخاندن یا جایگزین‌کردن کلید مشترک خودداری کن.
+- از signing bundle یک نسخهٔ پشتیبان آفلاین امن نگه دار.
 
-Artifactهای `debug` برای آزمایش هستند و با کلید Debug امضا می‌شوند. نسخهٔ Release با کلید ثابت بالا امضا می‌شود. برای شروع زنجیرهٔ به‌روزرسانی داخلی، اولین Release را نصب کنید؛ بعد از آن نسخه‌های منتشرشده با همان کلید از داخل برنامه قابل نصب خواهند بود.
-
-## امنیت نصب
-
-برنامه APK را دریافت و نام بسته و شماره نسخه را بررسی می‌کند، سپس نصب‌کنندهٔ اندروید را باز می‌کند. نصب بی‌صدا نیست: کاربر باید اجازهٔ نصب از این برنامه را فعال کند و نصب را تأیید کند.
+نصب APK همچنان نیازمند تأیید خود کاربر در نصب‌کنندهٔ اندروید است.

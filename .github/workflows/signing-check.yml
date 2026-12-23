@@ -37,34 +37,69 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate signing secrets and keystore
+      - name: Restore permanent Mobin Apps signing key
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing repository secret: $name. Check Settings > Secrets and variables > Actions."
-              exit 1
-            fi
-          done
+          python - <<'PY'
+          import base64, os, re, subprocess
+          from pathlib import Path
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/huawei-news-release.jks"
-          test -s "$RUNNER_TEMP/huawei-news-release.jks"
-          keytool -list -keystore "$RUNNER_TEMP/huawei-news-release.jks" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Signing secrets are present and the keystore/alias can be opened."
+          bundle = os.environ.get("MOBIN_APPS_SIGNING_BUNDLE", "")
+          if not bundle.strip():
+              raise SystemExit("Missing MOBIN_APPS_SIGNING_BUNDLE repository secret")
+
+          headers = re.compile(
+              r"(?m)^[ \\t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \\t]*$"
+          )
+
+          def read_value(name):
+              current = re.search(rf"(?m)^[ \\t]*{re.escape(name)}[ \\t]*$", bundle)
+              if not current:
+                  raise SystemExit(f"Signing bundle is missing {name}")
+              start = current.end()
+              if bundle[start:start + 2] == "\\r\\n":
+                  start += 2
+              elif bundle[start:start + 1] == "\\n":
+                  start += 1
+              following = headers.search(bundle, start)
+              end = following.start() if following else len(bundle)
+              value = bundle[start:end].strip()
+              if not value:
+                  raise SystemExit(f"Signing bundle has an empty {name}")
+              return value
+
+          encoded = re.sub(r"\\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
+          keystore = base64.b64decode(encoded, validate=True)
+          if not keystore:
+              raise SystemExit("Decoded Mobin Apps keystore is empty")
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "mobin-apps-release.jks"
+          path.write_bytes(keystore)
+          path.chmod(0o600)
+          values = {
+              "ANDROID_KEYSTORE_PATH": str(path),
+              "ANDROID_KEYSTORE_PASSWORD": read_value("ANDROID_KEYSTORE_PASSWORD"),
+              "ANDROID_KEY_ALIAS": read_value("ANDROID_KEY_ALIAS"),
+              "ANDROID_KEY_PASSWORD": read_value("ANDROID_KEY_PASSWORD"),
+          }
+          subprocess.run(
+              ["keytool", "-list", "-keystore", str(path),
+               "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
+               "-alias", values["ANDROID_KEY_ALIAS"]],
+              check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+          )
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              for key, value in values.items():
+                  if "\\n" in value or "\\r" in value:
+                      raise SystemExit(f"Invalid multiline signing field: {key}")
+                  env_file.write(f"{key}={value}\\n")
+          print("Mobin Apps signing bundle parsed and keystore restored.")
+          PY
 
       - name: Build signed release APK
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/huawei-news-release.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew --no-daemon clean assembleRelease
@@ -75,10 +110,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs signing-check/Huawei-News-signed-check.apk
-          sha256sum signing-check/Huawei-News-signed-check.apk
+          APK="signing-check/Huawei-News-signed-check.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 29 "$APK" 2>&1)"
+          echo "$VERIFY_OUTPUT"
+          grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" <<< "$VERIFY_OUTPUT"
+          KEY_SHA1="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | awk -F': ' '/SHA1:/ { gsub(":", "", $2); print toupper($2); exit }')"
+          APK_SHA1="$(awk '/certificate SHA-1 digest:/ { gsub(":", "", $NF); print toupper($NF); exit }' <<< "$VERIFY_OUTPUT")"
+          test -n "$KEY_SHA1"
+          test "$APK_SHA1" = "$KEY_SHA1"
+          echo "APK certificate matches the shared Mobin Apps signing certificate."
+          sha256sum "$APK"
 
       - name: Upload signed verification APK
         uses: actions/upload-artifact@v4
