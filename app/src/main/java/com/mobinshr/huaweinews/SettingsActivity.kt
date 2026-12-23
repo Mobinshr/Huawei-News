@@ -143,7 +143,11 @@ class SettingsActivity : Activity() {
 
         addActionButton(newsSection, "تازه‌سازی خبرها اکنون") { refreshNews(it) }
 
-        val translationSection = section(page, "ترجمه", "ترجمهٔ خبرها را مطابق نیازت تنظیم کن.")
+        val translationSection = section(
+            page,
+            "ترجمه",
+            "ترجمه ابتدا روی دستگاه انجام می‌شود؛ دانلود اولیهٔ مدل ترجمه فقط از طریق Wi-Fi انجام می‌شود."
+        )
         addSwitchRow(
             translationSection,
             "ترجمهٔ خودکار هنگام باز کردن خبر",
@@ -161,9 +165,8 @@ class SettingsActivity : Activity() {
             "استفاده از ترجمهٔ آنلاین جایگزین",
             "در صورت شکست ترجمهٔ روی دستگاه، متن خبر برای ترجمه به MyMemory ارسال می‌شود. این گزینه به‌طور پیش‌فرض خاموش است.",
             appSettings.onlineTranslationFallback
-        ) {
-            appSettings.onlineTranslationFallback = it
-            onlineTranslationNetworkContainer.visibility = if (it) View.VISIBLE else View.GONE
+        ) { enabled ->
+            setOnlineTranslationFallback(enabled, onlineTranslationNetworkContainer)
         }
         addSwitchRow(
             onlineTranslationNetworkContainer,
@@ -227,7 +230,10 @@ class SettingsActivity : Activity() {
         val storageSection = section(
             page,
             "حافظه و نگهداری",
-            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
+            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews +
+                " خبر ذخیره شده است.\nحجم تقریبی خبرها و ترجمه‌های محلی: " +
+                formatBytes(storage.storedDataSizeBytes()) +
+                "؛ بدون احتساب مدل ترجمه و فایل‌های موقت."
         )
         addChoiceRow(
             storageSection,
@@ -282,6 +288,42 @@ class SettingsActivity : Activity() {
             setTextColor(getColor(R.color.text_secondary))
             setLineSpacing(dp(3).toFloat(), 1f)
         })
+    }
+
+    private fun setOnlineTranslationFallback(enabled: Boolean, networkOptions: View) {
+        if (!enabled) {
+            appSettings.onlineTranslationFallback = false
+            networkOptions.visibility = View.GONE
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("فعال‌سازی ترجمهٔ آنلاین")
+            .setMessage(
+                "اگر ترجمهٔ روی دستگاه در دسترس نباشد، متن خبر برای ترجمه به سرویس بیرونی MyMemory فرستاده می‌شود. " +
+                    "با فعال‌سازی این گزینه، ارسال متن خبر به این سرویس را می‌پذیری؟"
+            )
+            .setNegativeButton("فعلاً نه") { _, _ ->
+                appSettings.onlineTranslationFallback = false
+                recreate()
+            }
+            .setPositiveButton("فعال‌سازی") { _, _ ->
+                appSettings.onlineTranslationFallback = true
+                networkOptions.visibility = View.VISIBLE
+                Toast.makeText(this, "ترجمهٔ آنلاین فعال شد.", Toast.LENGTH_SHORT).show()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        return when {
+            bytes < 1024L -> "$bytes بایت"
+            bytes < 1024L * 1024L ->
+                String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+            else ->
+                String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+        }
     }
 
     private fun addChoiceRow(
@@ -403,12 +445,16 @@ class SettingsActivity : Activity() {
             setTextColor(getColor(R.color.text_secondary))
             setPadding(0, dp(3), 0, 0)
         })
-        row.addView(Switch(this).apply {
+        val toggle = Switch(this).apply {
             isChecked = checked
             buttonTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
             setOnCheckedChangeListener { _, value -> onChanged(value) }
-        }, LinearLayout.LayoutParams(dp(58), dp(48)))
+        }
+        row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(48)))
         row.addView(textColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.isClickable = true
+        row.isFocusable = true
+        row.setOnClickListener { toggle.toggle() }
         parent.addView(row)
         parent.addView(View(this).apply {
             setBackgroundColor(getColor(R.color.outline))
