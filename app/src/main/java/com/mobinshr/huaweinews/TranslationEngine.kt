@@ -1,0 +1,135 @@
+package com.mobinshr.huaweinews
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.google.mlkit.nl.translate.DownloadConditions
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.TranslatorOptions
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Tries on-device ML Kit first. If the language model cannot be downloaded
+ * on a device without Google services, it falls back to MyMemory's limited
+ * public endpoint. The app never embeds an API key.
+ */
+class TranslationEngine(context: Context) {
+    private val appContext = context.applicationContext
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
+        executor.execute {
+            try {
+                val localResult = runCatching { translateOnDevice(text) }.getOrNull()
+                val translated = if (!localResult.isNullOrBlank()) {
+                    localResult
+                } else {
+                    translateOnlineFallback(text)
+                }
+                mainHandler.post { callback(translated, null) }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    callback(null, error.message ?: "ترجمه در دسترس نیست.")
+                }
+            }
+        }
+    }
+
+    private fun translateOnDevice(text: String): String? {
+        val options = TranslatorOptions.Builder()
+            .setSourceLanguage(TranslateLanguage.ENGLISH)
+            .setTargetLanguage(TranslateLanguage.PERSIAN)
+            .build()
+        val translator = Translation.getClient(options)
+        val result = AtomicReference<String?>()
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+
+        try {
+            translator.downloadModelIfNeeded(DownloadConditions.Builder().build())
+                .addOnCompleteListener { downloadTask ->
+                    if (!downloadTask.isSuccessful) {
+                        failure.set(downloadTask.exception)
+                        completed.countDown()
+                    } else {
+                        translator.translate(text).addOnCompleteListener { translateTask ->
+                            if (translateTask.isSuccessful) {
+                                result.set(translateTask.result)
+                            } else {
+                                failure.set(translateTask.exception)
+                            }
+                            completed.countDown()
+                        }
+                    }
+                }
+
+            if (!completed.await(90, TimeUnit.SECONDS)) {
+                throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")
+            }
+            failure.get()?.let { throw it }
+            return result.get()
+        } finally {
+            translator.close()
+        }
+    }
+
+    private fun translateOnlineFallback(text: String): String {
+        val chunks = splitIntoChunks(text, 420)
+        if (chunks.isEmpty()) throw IllegalArgumentException("متنی برای ترجمه وجود ندارد.")
+        return chunks.joinToString(" ") { chunk ->
+            val encoded = URLEncoder.encode(chunk, "UTF-8")
+            val url = URL("https://api.mymemory.translated.net/get?q=$encoded&langpair=en%7Cfa")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 20_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Huawei-News-Android")
+            }
+            try {
+                if (connection.responseCode !in 200..299) {
+                    throw IllegalStateException("سرویس ترجمه آنلاین پاسخ مناسبی نداد.")
+                }
+                val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(response)
+                if (json.optInt("responseStatus", 200) != 200) {
+                    throw IllegalStateException("سهمیه یا دسترسی سرویس ترجمه محدود شده است.")
+                }
+                val raw = json.getJSONObject("responseData").getString("translatedText")
+                Jsoup.parse(raw).text().trim()
+            } finally {
+                connection.disconnect()
+            }
+        }.trim()
+    }
+
+    private fun splitIntoChunks(text: String, maxLength: Int): List<String> {
+        val words = text.trim().split(Regex("\\s+"))
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+        for (word in words) {
+            if (current.isNotEmpty() && current.length + word.length + 1 > maxLength) {
+                chunks += current.toString()
+                current.setLength(0)
+            }
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(word)
+        }
+        if (current.isNotEmpty()) chunks += current.toString()
+        return chunks
+    }
+
+    fun close() {
+        executor.shutdown()
+    }
+}

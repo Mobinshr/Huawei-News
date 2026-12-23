@@ -14,18 +14,21 @@ concurrency:
 
 jobs:
   publish:
-    name: Build and publish Huawei News APK
+    name: Build and publish signed Huawei News APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
       - name: Validate release tag and calculate version code
         id: version
         shell: bash
@@ -44,15 +47,41 @@ jobs:
           version_code=$((major * 1000000 + minor * 1000 + patch))
           echo "app_version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
-      - name: Build installable debug-signed APK
+
+      - name: Require stable Android signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon clean assembleDebug \
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository secret: $name. See docs/UPDATE_SETUP.md."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/huawei-news-release.jks"
+          test -s "$RUNNER_TEMP/huawei-news-release.jks"
+
+      - name: Build stable signed APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/huawei-news-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon clean assembleRelease \
             -PAPP_VERSION="${{ steps.version.outputs.app_version }}" \
             -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
+
       - name: Prepare single APK release asset
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/app-debug.apk release/Huawei-News.apk
+          cp app/build/outputs/apk/release/app-release.apk release/Huawei-News.apk
+          sha256sum release/Huawei-News.apk
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

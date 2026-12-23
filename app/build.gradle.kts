@@ -2,9 +2,16 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+
 android {
     namespace = "com.mobinshr.huaweinews"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.mobinshr.huaweinews"
         minSdk = 29
@@ -12,12 +19,31 @@ android {
         versionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("1").get().toInt()
         versionName = providers.gradleProperty("APP_VERSION").orElse("0.1.0").get()
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
+        buildConfigField("String", "RELEASE_APPLICATION_ID", "\"com.mobinshr.huaweinews\"")
     }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        create("release") {
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword ?: ""
+                keyAlias = releaseKeyAlias ?: ""
+                keyPassword = releaseKeyPassword ?: ""
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions { jvmTarget = "17" }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -25,11 +51,24 @@ android {
         }
         release {
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
+
 dependencies {
+    implementation("androidx.core:core:1.15.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.google.mlkit:translate:17.0.3")
+
     testImplementation("junit:junit:4.13.2")
 }
