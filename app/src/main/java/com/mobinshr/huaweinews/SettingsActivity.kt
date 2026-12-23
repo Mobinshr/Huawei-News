@@ -81,7 +81,7 @@ class SettingsActivity : Activity() {
         addSwitchRow(
             newsSection,
             "همگام‌سازی خودکار پس‌زمینه",
-            "حتی وقتی برنامه باز نیست، خبرها با اینترنت در دسترس تازه شوند.",
+            "حتی وقتی برنامه باز نیست، خبرها تازه شوند؛ محدودیت باتری EMUI ممکن است زمان اجرا را عقب بیندازد.",
             appSettings.automaticSync
         ) {
             appSettings.automaticSync = it
@@ -104,7 +104,7 @@ class SettingsActivity : Activity() {
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            intervals.map { "هر " + it + " ساعت" }
+            intervals.map { "تقریباً هر " + it + " ساعت" }
         ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         spinner.adapter = adapter
         spinner.setSelection(intervals.indexOf(appSettings.syncIntervalHours).coerceAtLeast(0))
@@ -139,7 +139,7 @@ class SettingsActivity : Activity() {
         addSwitchRow(
             translationSection,
             "استفاده از ترجمهٔ آنلاین جایگزین",
-            "در صورت در دسترس نبودن مدل آفلاین، متن خبر برای ترجمه به MyMemory فرستاده می‌شود.",
+            "فقط با روشن‌کردن این گزینه، متن خبر به سرویس MyMemory فرستاده می‌شود؛ این گزینه به‌طور پیش‌فرض خاموش است.",
             appSettings.onlineTranslationFallback
         ) { appSettings.onlineTranslationFallback = it }
 
@@ -179,7 +179,7 @@ class SettingsActivity : Activity() {
             "اخبار هواوی · نسخهٔ " + BuildConfig.VERSION_NAME
         )
         aboutSection.addView(TextView(this).apply {
-            text = "این برنامه برای استفادهٔ شخصی ساخته شده است. خبرها از پیش‌نمایش عمومی تلگرام دریافت می‌شوند. ترجمهٔ آنلاین، در صورت فعال بودن، ممکن است متن خبر را با سرویس MyMemory به اشتراک بگذارد."
+            text = "این برنامه مستقل و غیررسمی و برای استفادهٔ شخصی ساخته شده است و وابستگی یا تأیید رسمی از طرف هواوی ندارد. خبرها از پیش‌نمایش عمومی تلگرام دریافت می‌شوند. تشخیص زبان روی دستگاه انجام می‌شود. ترجمهٔ آنلاین به‌طور پیش‌فرض خاموش است و فقط با فعال‌کردن دستی، متن خبر به MyMemory ارسال می‌شود."
             textSize = 12f
             setTextColor(getColor(R.color.text_secondary))
             setLineSpacing(dp(3).toFloat(), 1f)
@@ -354,6 +354,14 @@ class SettingsActivity : Activity() {
             } else {
                 Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == REQUEST_INSTALL_APK) {
+            File(cacheDir, "updates/${UpdateManager.APK_ASSET_NAME}").delete()
+            val message = if (resultCode == Activity.RESULT_OK) {
+                "به‌روزرسانی با موفقیت نصب شد."
+            } else {
+                "نصب انجام نشد؛ فایل موقت پاک شد."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -390,12 +398,14 @@ class SettingsActivity : Activity() {
     private fun installApk(apk: File) {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
-            startActivity(Intent(Intent.ACTION_VIEW).apply {
+            startActivityForResult(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }, REQUEST_INSTALL_APK)
         } catch (_: Exception) {
-            Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد.", Toast.LENGTH_LONG).show()
+            apk.delete()
+            Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -430,5 +440,6 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQUEST_INSTALL_PERMISSION = 2402
+        private const val REQUEST_INSTALL_APK = 2403
     }
 }

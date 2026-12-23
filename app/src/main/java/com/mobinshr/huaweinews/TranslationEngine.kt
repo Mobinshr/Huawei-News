@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -18,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Tries on-device ML Kit first. The online fallback can be disabled in settings.
+ * Detects language on-device, then tries ML Kit translation. MyMemory is an explicit opt-in fallback.
  */
 class TranslationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -28,6 +29,15 @@ class TranslationEngine(context: Context) {
     fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
         executor.execute {
             try {
+                val language = detectLanguage(text)
+                if (language != TranslateLanguage.ENGLISH) {
+                    val message = if (language == "und") {
+                        "زبان این خبر با اطمینان تشخیص داده نشد؛ ترجمه انجام نشد."
+                    } else {
+                        "زبان این خبر «$language» است؛ در حال حاضر ترجمه فقط برای خبرهای انگلیسی فعال است."
+                    }
+                    throw IllegalArgumentException(message)
+                }
                 val localResult = runCatching { translateOnDevice(text) }.getOrNull()
                 val translated = if (!localResult.isNullOrBlank()) {
                     localResult
@@ -48,6 +58,30 @@ class TranslationEngine(context: Context) {
         }
     }
 
+    /**
+     * Bundled ML Kit language identification works offline and does not rely on Google Play Services.
+     */
+    private fun detectLanguage(text: String): String {
+        val identifier = LanguageIdentification.getClient()
+        val detected = AtomicReference<String?>()
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+        try {
+            identifier.identifyLanguage(text).addOnCompleteListener { task ->
+                if (task.isSuccessful) detected.set(task.result)
+                else failure.set(task.exception)
+                completed.countDown()
+            }
+            if (!completed.await(25, TimeUnit.SECONDS)) {
+                throw IllegalStateException("تشخیص زبان خبر بیش از حد طول کشید.")
+            }
+            failure.get()?.let { throw it }
+            return detected.get().orEmpty()
+        } finally {
+            identifier.close()
+        }
+    }
+
     private fun translateOnDevice(text: String): String? {
         val options = TranslatorOptions.Builder()
             .setSourceLanguage(TranslateLanguage.ENGLISH)
@@ -59,7 +93,7 @@ class TranslationEngine(context: Context) {
         val completed = CountDownLatch(1)
 
         try {
-            translator.downloadModelIfNeeded(DownloadConditions.Builder().build())
+            translator.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
                 .addOnCompleteListener { downloadTask ->
                     if (!downloadTask.isSuccessful) {
                         failure.set(downloadTask.exception)

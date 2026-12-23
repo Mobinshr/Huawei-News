@@ -7,9 +7,12 @@ class NewsRepository(context: Context) {
 
     fun cached(): List<NewsItem> = storage.load()
 
+    /**
+     * A failed or unrecognised Telegram response must not be reported as a successful refresh.
+     * Exceptions are propagated so the UI and WorkManager can report/retry them.
+     */
     fun refresh(): List<NewsItem> {
         val latest = TelegramFeedClient.fetchLatest()
-        if (latest.isEmpty()) return storage.load()
         return storage.mergeLatest(latest)
     }
 }

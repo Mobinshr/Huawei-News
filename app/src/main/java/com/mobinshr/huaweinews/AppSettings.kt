@@ -33,7 +33,7 @@ class AppSettings(context: Context) {
         set(value) = preferences.edit().putBoolean("automatic_translation", value).apply()
 
     var onlineTranslationFallback: Boolean
-        get() = preferences.getBoolean("online_translation_fallback", true)
+        get() = preferences.getBoolean("online_translation_fallback", false)
         set(value) = preferences.edit().putBoolean("online_translation_fallback", value).apply()
 
     var automaticUpdateCheck: Boolean

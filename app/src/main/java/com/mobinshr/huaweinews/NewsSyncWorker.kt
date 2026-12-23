@@ -12,6 +12,7 @@ class NewsSyncWorker(
         NewsRepository(applicationContext).refresh()
         Result.success()
     } catch (_: Exception) {
-        if (runAttemptCount < 3) Result.retry() else Result.failure()
+        // Periodic work remains scheduled; retry this failed attempt with WorkManager backoff.
+        Result.retry()
     }
 }

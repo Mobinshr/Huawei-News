@@ -34,7 +34,12 @@ class NewsDetailActivity : Activity() {
         translator = TranslationEngine(this)
         appSettings = AppSettings(this)
         items = storage.load()
-        position = intent.getIntExtra(EXTRA_POSITION, 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
+        val requestedPosition = requestedId?.let { id ->
+            items.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+        }
+        position = (requestedPosition ?: intent.getIntExtra(EXTRA_POSITION, 0))
+            .coerceIn(0, (items.size - 1).coerceAtLeast(0))
         if (items.isEmpty()) {
             finish()
             return
@@ -231,5 +236,6 @@ class NewsDetailActivity : Activity() {
 
     companion object {
         const val EXTRA_POSITION = "news_position"
+        const val EXTRA_NEWS_ID = "news_id"
     }
 }

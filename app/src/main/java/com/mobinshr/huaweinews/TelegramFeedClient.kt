@@ -2,10 +2,15 @@ package com.mobinshr.huaweinews
 
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import java.time.Instant
 
+/**
+ * Reads the public Telegram preview. Parsing is separated from networking for deterministic tests.
+ */
 object TelegramFeedClient {
     private const val FEED_URL = "https://t.me/s/HuaweiCentral"
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+    private const val MAX_MESSAGES = 30
 
     fun fetchLatest(): List<NewsItem> {
         val document = Jsoup.connect(FEED_URL)
@@ -14,11 +19,26 @@ object TelegramFeedClient {
             .timeout(25_000)
             .maxBodySize(2 * 1024 * 1024)
             .get()
+        return parseFeedHtml(document.outerHtml())
+    }
 
-        return document.select(".tgme_widget_message[data-post]")
-            .mapNotNull(::parseMessage)
-            .distinctBy { it.id }
-            .take(30)
+    internal fun parseFeedHtml(html: String): List<NewsItem> {
+        val document = Jsoup.parse(html)
+        val messageElements = document.select(".tgme_widget_message[data-post]")
+        if (messageElements.isEmpty()) {
+            throw IllegalStateException(
+                "ساختار پیش‌نمایش تلگرام تغییر کرده یا خبرها در دسترس نیستند؛ فهرست قبلی حفظ شد."
+            )
+        }
+
+        val parsed = messageElements.mapNotNull(::parseMessage).distinctBy { it.id }
+        if (parsed.isEmpty()) {
+            throw IllegalStateException(
+                "از صفحهٔ تلگرام خبری قابل‌خواندن پیدا نشد؛ فهرست قبلی حفظ شد."
+            )
+        }
+
+        return parsed.sortedByDescending { parseTimestamp(it.publishedAt) }.take(MAX_MESSAGES)
     }
 
     private fun parseMessage(element: Element): NewsItem? {
@@ -28,7 +48,14 @@ object TelegramFeedClient {
         val textElement = element.selectFirst(".tgme_widget_message_text")
             ?: element.selectFirst(".tgme_widget_message_caption")
         val text = textElement?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
-        if (text.isBlank()) return null
+        val imageUrl = extractImageUrl(element)
+        val hasOtherMedia = element.selectFirst(
+            ".tgme_widget_message_video, .tgme_widget_message_document_wrap"
+        ) != null
+
+        // Keep media-only posts instead of silently dropping them.
+        if (text.isBlank() && imageUrl == null && !hasOtherMedia) return null
+        val displayText = text.ifBlank { "Media-only post" }
 
         val dateElement = element.selectFirst(".tgme_widget_message_date")
         val time = element.selectFirst("time")?.attr("datetime").orEmpty()
@@ -36,10 +63,9 @@ object TelegramFeedClient {
             ?.takeIf { it.startsWith("https://t.me/") }
             ?: "https://t.me/$postKey"
 
-        val imageUrl = extractImageUrl(element)
         return NewsItem(
             id = postKey,
-            text = text,
+            text = displayText,
             postUrl = postUrl,
             publishedAt = time,
             imageUrl = imageUrl
@@ -55,4 +81,7 @@ object TelegramFeedClient {
             .find(style)?.groupValues?.getOrNull(1)
         return url?.takeIf { it.startsWith("https://") }
     }
+
+    private fun parseTimestamp(value: String): Long =
+        runCatching { Instant.parse(value).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
 }

@@ -73,13 +73,12 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     refreshInProgress = false
                     renderNews(repository.cached())
-                    if (repository.cached().isEmpty()) {
-                        Toast.makeText(
-                            this,
-                            "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                    val message = if (repository.cached().isEmpty()) {
+                        "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن."
+                    } else {
+                        "اتصال به منبع خبر برقرار نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
                     }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -99,6 +98,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     startActivity(
                         Intent(this@MainActivity, NewsDetailActivity::class.java)
+                            .putExtra(NewsDetailActivity.EXTRA_NEWS_ID, item.id)
                             .putExtra(NewsDetailActivity.EXTRA_POSITION, index)
                     )
                 }
@@ -168,6 +168,14 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == REQUEST_INSTALL_APK) {
+            File(cacheDir, "updates/${UpdateManager.APK_ASSET_NAME}").delete()
+            val message = if (resultCode == Activity.RESULT_OK) {
+                "به‌روزرسانی با موفقیت نصب شد."
+            } else {
+                "نصب انجام نشد؛ فایل موقت پاک شد."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -204,13 +212,15 @@ class MainActivity : Activity() {
     private fun installApk(apk: File) {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
+            val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }
-            startActivity(intent)
+            startActivityForResult(intent, REQUEST_INSTALL_APK)
         } catch (_: Exception) {
-            Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد.", Toast.LENGTH_LONG).show()
+            apk.delete()
+            Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -224,5 +234,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_INSTALL_PERMISSION = 2401
+        private const val REQUEST_INSTALL_APK = 2402
     }
 }
