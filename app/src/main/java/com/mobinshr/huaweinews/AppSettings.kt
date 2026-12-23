@@ -92,6 +92,37 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean("automatic_update_check", true)
         set(value) = preferences.edit().putBoolean("automatic_update_check", value).apply()
 
+    var themeMode: Int
+        get() = preferences.getInt("theme_mode", THEME_SYSTEM).takeIf { it in THEME_MODES } ?: THEME_SYSTEM
+        set(value) {
+            preferences.edit().putInt("theme_mode", value.takeIf { it in THEME_MODES } ?: THEME_SYSTEM).apply()
+        }
+
+    fun exportPreferences(): org.json.JSONObject = org.json.JSONObject().apply {
+        preferences.all.forEach { (key, value) ->
+            if (key in BACKUP_KEYS && (value is Boolean || value is Int || value is String)) {
+                put(key, value)
+            }
+        }
+    }
+
+    fun restorePreferences(snapshot: org.json.JSONObject) {
+        require(snapshot.length() <= BACKUP_KEYS.size) { "فایل پشتیبان تنظیمات معتبر نیست." }
+        val editor = preferences.edit().clear()
+        val keys = snapshot.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            require(key in BACKUP_KEYS) { "فایل پشتیبان شامل گزینهٔ ناشناخته است." }
+            when (val value = snapshot.get(key)) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is String -> editor.putString(key, value.take(2048))
+                else -> throw IllegalArgumentException("نوع دادهٔ تنظیمات پشتیبان معتبر نیست.")
+            }
+        }
+        editor.apply()
+    }
+
     fun resetToDefaults() {
         preferences.edit().clear().apply()
     }
@@ -101,6 +132,19 @@ class AppSettings(context: Context) {
         val HOME_NEWS_LIMITS = listOf(10, 20, 30)
         val SAVED_NEWS_LIMITS = listOf(50, 100, 200)
         val ARTICLE_FONT_SIZES = listOf(14, 16, 18, 20)
+        const val THEME_SYSTEM = 0
+        const val THEME_LIGHT = 1
+        const val THEME_DARK = 2
+        val THEME_MODES = listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
+
+        private val BACKUP_KEYS = setOf(
+            "refresh_on_open", "automatic_sync", "sync_interval_hours",
+            "sync_on_unmetered_network", "max_saved_news", "home_news_limit",
+            "newest_first", "automatic_translation", "online_translation_fallback",
+            "online_translation_unmetered_only", "article_font_size_sp",
+            "show_original_text", "show_news_images", "images_on_unmetered_only",
+            "keep_screen_on_while_reading", "automatic_update_check", "theme_mode"
+        )
     }
 }
 
