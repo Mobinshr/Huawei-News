@@ -40,6 +40,14 @@ class AppSettings(context: Context) {
                 .apply()
         }
 
+    var homeNewsLimit: Int
+        get() = preferences.getInt("home_news_limit", 20).takeIf { it in HOME_NEWS_LIMITS } ?: 20
+        set(value) {
+            preferences.edit()
+                .putInt("home_news_limit", value.takeIf { it in HOME_NEWS_LIMITS } ?: 20)
+                .apply()
+        }
+
     var newestFirst: Boolean
         get() = preferences.getBoolean("newest_first", true)
         set(value) = preferences.edit().putBoolean("newest_first", value).apply()
@@ -51,6 +59,10 @@ class AppSettings(context: Context) {
     var onlineTranslationFallback: Boolean
         get() = preferences.getBoolean("online_translation_fallback", false)
         set(value) = preferences.edit().putBoolean("online_translation_fallback", value).apply()
+
+    var onlineTranslationUnmeteredOnly: Boolean
+        get() = preferences.getBoolean("online_translation_unmetered_only", true)
+        set(value) = preferences.edit().putBoolean("online_translation_unmetered_only", value).apply()
 
     var articleFontSizeSp: Int
         get() = preferences.getInt("article_font_size_sp", 16).takeIf { it in ARTICLE_FONT_SIZES } ?: 16
@@ -68,6 +80,10 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean("show_news_images", true)
         set(value) = preferences.edit().putBoolean("show_news_images", value).apply()
 
+    var imagesOnUnmeteredOnly: Boolean
+        get() = preferences.getBoolean("images_on_unmetered_only", false)
+        set(value) = preferences.edit().putBoolean("images_on_unmetered_only", value).apply()
+
     var keepScreenOnWhileReading: Boolean
         get() = preferences.getBoolean("keep_screen_on_while_reading", false)
         set(value) = preferences.edit().putBoolean("keep_screen_on_while_reading", value).apply()
@@ -81,7 +97,8 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        val SYNC_INTERVALS = listOf(6, 12, 24)
+        val SYNC_INTERVALS = listOf(3, 6, 12, 24)
+        val HOME_NEWS_LIMITS = listOf(10, 20, 30)
         val SAVED_NEWS_LIMITS = listOf(50, 100, 200)
         val ARTICLE_FONT_SIZES = listOf(14, 16, 18, 20)
     }
