@@ -80,7 +80,7 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean("show_news_images", true)
         set(value) = preferences.edit().putBoolean("show_news_images", value).apply()
 
-    var imagesWifiOnly: Boolean
+    var imagesOnUnmeteredNetworkOnly: Boolean
         get() = preferences.getBoolean("images_wifi_only", false)
         set(value) = preferences.edit().putBoolean("images_wifi_only", value).apply()
 
