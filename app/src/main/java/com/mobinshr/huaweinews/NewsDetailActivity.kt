@@ -55,6 +55,7 @@ class NewsDetailActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         val item = items[position]
+        val needsTranslation = item.translatedText.isNullOrBlank()
 
         content.addView(Button(this).apply {
             text = "بازگشت"
@@ -103,7 +104,9 @@ class NewsDetailActivity : Activity() {
         }
 
         content.addView(heading("ترجمهٔ فارسی"))
-        content.addView(bodyText(item.translatedText ?: "برای دریافت ترجمه، دکمهٔ زیر را بزن."))
+        content.addView(bodyText(
+            item.translatedText ?: "ترجمهٔ این خبر در حال آماده‌سازی است…"
+        ))
         content.addView(TextView(this).apply {
             text = "ترجمه ابتدا روی دستگاه انجام می‌شود؛ اگر مدل آفلاین در دسترس نباشد، متن برای سرویس ترجمهٔ آنلاین ارسال می‌شود."
             textSize = 11f
@@ -111,11 +114,14 @@ class NewsDetailActivity : Activity() {
             setPadding(0, dp(6), 0, dp(4))
         })
 
-        content.addView(Button(this).apply {
-            text = if (item.translatedText.isNullOrBlank()) "ترجمهٔ خبر" else "ترجمهٔ دوباره"
+        val translateButton = Button(this).apply {
+            text = if (needsTranslation) "در حال ترجمه..." else "ترجمهٔ دوباره"
             isAllCaps = false
             setOnClickListener { translateCurrent(this) }
-        }, matchWidth())
+            isEnabled = !needsTranslation
+        }
+        content.addView(translateButton, matchWidth())
+        if (needsTranslation) translateCurrent(translateButton)
 
         content.addView(heading("متن اصلی انگلیسی"))
         content.addView(bodyText(item.text))
@@ -161,13 +167,13 @@ class NewsDetailActivity : Activity() {
         button.isEnabled = false
         button.text = "در حال ترجمه..."
         translator.translate(item.text) { translated, error ->
-            button.isEnabled = true
-            button.text = "ترجمهٔ دوباره"
             if (translated != null) {
                 storage.saveTranslation(item.id, translated)
                 items = storage.load()
                 render()
             } else {
+                button.isEnabled = true
+                button.text = "تلاش دوباره برای ترجمه"
                 Toast.makeText(this, error ?: "ترجمه انجام نشد.", Toast.LENGTH_LONG).show()
             }
         }
