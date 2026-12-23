@@ -22,6 +22,9 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -29,7 +32,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import java.io.File
 import java.util.concurrent.Executors
 
-class SettingsActivity : Activity() {
+class SettingsActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var appSettings: AppSettings
     private lateinit var updateManager: UpdateManager
@@ -41,8 +44,10 @@ class SettingsActivity : Activity() {
     private lateinit var downloadTranslationModelButton: Button
     private lateinit var deleteTranslationModelButton: Button
     private var translationModelBusy = false
+    private var translationModelError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         window.statusBarColor = getColor(R.color.navy_950)
         window.navigationBarColor = getColor(R.color.navy_950)
@@ -50,6 +55,11 @@ class SettingsActivity : Activity() {
         appSettings = AppSettings(this)
         updateManager = UpdateManager(this)
         buildSettingsPage()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::translationModelStatusText.isInitialized) refreshTranslationModelStatus()
     }
 
     private fun buildSettingsPage() {
@@ -248,6 +258,18 @@ class SettingsActivity : Activity() {
         ) { position ->
             appSettings.articleFontSizeSp = AppSettings.ARTICLE_FONT_SIZES[position]
         }
+
+        addChoiceRow(
+            readingSection,
+            "پوستهٔ برنامه",
+            "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی.",
+            listOf("هماهنگ با گوشی", "روشن", "تاریک"),
+            AppSettings.THEME_MODES.indexOf(appSettings.themeMode).coerceAtLeast(0)
+        ) { position ->
+            appSettings.themeMode = AppSettings.THEME_MODES[position]
+            AppTheme.apply(this)
+            recreate()
+        }
         addSwitchRow(
             readingSection,
             "نمایش متن اصلی انگلیسی",
@@ -285,6 +307,8 @@ class SettingsActivity : Activity() {
         }
         addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
         addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
+        addActionButton(storageSection, "تهیهٔ نسخهٔ پشتیبان") { chooseBackupDestination() }
+        addActionButton(storageSection, "بازیابی از نسخهٔ پشتیبان") { chooseBackupSource() }
 
 
         val updateSection = section(
@@ -332,7 +356,7 @@ class SettingsActivity : Activity() {
     private fun refreshTranslationModelStatus() {
         if (!::translationModelStatusText.isInitialized || translationModelBusy) return
 
-        translationModelStatusText.text = "در حال بررسی وضعیت مدل..."
+        translationModelStatusText.text = "در حال بررسی وضعیت مدل ترجمه..."
         downloadTranslationModelButton.isEnabled = false
         deleteTranslationModelButton.isEnabled = false
 
@@ -340,20 +364,33 @@ class SettingsActivity : Activity() {
             .isModelDownloaded(persianTranslationModel())
             .addOnSuccessListener { downloaded ->
                 if (isFinishing || isDestroyed) return@addOnSuccessListener
-                translationModelStatusText.text = if (downloaded) {
-                    "مدل فارسی ترجمه آماده است؛ ترجمه بدون اینترنت کار می‌کند."
+                if (downloaded) {
+                    translationModelError = null
+                    translationModelStatusText.text = "مدل فارسی ترجمه آماده است؛ ترجمه بدون اینترنت کار می‌کند."
+                    downloadTranslationModelButton.isEnabled = false
+                    downloadTranslationModelButton.text = "مدل نصب شده است"
+                    deleteTranslationModelButton.isEnabled = true
+                    deleteTranslationModelButton.visibility = View.VISIBLE
                 } else {
-                    "مدل هنوز دانلود نشده است؛ ترجمهٔ آفلاین تا دریافت مدل در دسترس نیست."
+                    translationModelStatusText.text = translationModelError?.let {
+                        "آخرین دانلود موفق نبود: $it\\nبرای تلاش دوباره، دکمهٔ زیر را بزن."
+                    } ?: "مدل هنوز دانلود نشده است؛ ترجمهٔ آفلاین تا دریافت مدل در دسترس نیست."
+                    downloadTranslationModelButton.isEnabled = true
+                    downloadTranslationModelButton.text = if (translationModelError == null) {
+                        "دانلود مدل فارسی آفلاین (حدود ۳۰ مگابایت)"
+                    } else {
+                        "تلاش دوباره برای دانلود مدل فارسی"
+                    }
+                    deleteTranslationModelButton.isEnabled = false
+                    deleteTranslationModelButton.visibility = View.GONE
                 }
-                downloadTranslationModelButton.isEnabled = !downloaded
-                deleteTranslationModelButton.isEnabled = downloaded
-                deleteTranslationModelButton.visibility = if (downloaded) View.VISIBLE else View.GONE
             }
             .addOnFailureListener { error ->
                 if (isFinishing || isDestroyed) return@addOnFailureListener
-                translationModelStatusText.text =
-                    "بررسی مدل ممکن نشد: ${error.message ?: "خطای نامشخص"}"
+                translationModelError = error.message ?: "خطای نامشخص"
+                translationModelStatusText.text = "بررسی مدل ممکن نشد: $translationModelError"
                 downloadTranslationModelButton.isEnabled = true
+                downloadTranslationModelButton.text = "بررسی دوباره / تلاش برای دانلود"
                 deleteTranslationModelButton.isEnabled = false
                 deleteTranslationModelButton.visibility = View.GONE
             }
@@ -367,7 +404,7 @@ class SettingsActivity : Activity() {
         deleteTranslationModelButton.isEnabled = false
         translationModelProgress.visibility = View.VISIBLE
         translationModelStatusText.text =
-            "در حال دریافت مدل فارسی؛ دانلود فقط از طریق Wi-Fi انجام می‌شود. لطفاً برنامه را نبند."
+            "در حال دریافت مدل فارسی؛ دانلود فقط از طریق Wi-Fi انجام می‌شود. درصد پیشرفت توسط سرویس مدل گزارش نمی‌شود؛ لطفاً برنامه را نبند."
 
         RemoteModelManager.getInstance()
             .download(
@@ -377,25 +414,24 @@ class SettingsActivity : Activity() {
             .addOnSuccessListener {
                 if (isFinishing || isDestroyed) return@addOnSuccessListener
                 translationModelBusy = false
+                translationModelError = null
                 translationModelProgress.visibility = View.GONE
-                button.text = "دانلود مدل فارسی آفلاین (حدود ۳۰ مگابایت)"
+                button.text = "مدل نصب شده است"
                 Toast.makeText(this, "مدل ترجمهٔ آفلاین با موفقیت دانلود شد.", Toast.LENGTH_LONG).show()
                 refreshTranslationModelStatus()
             }
             .addOnFailureListener { error ->
                 if (isFinishing || isDestroyed) return@addOnFailureListener
                 translationModelBusy = false
+                translationModelError = error.message ?: "خطای نامشخص"
                 translationModelProgress.visibility = View.GONE
                 button.isEnabled = true
                 button.text = "تلاش دوباره برای دانلود مدل فارسی"
                 translationModelStatusText.text =
-                    "دانلود انجام نشد؛ اتصال Wi-Fi و فضای خالی دستگاه را بررسی کن."
-                Toast.makeText(
-                    this,
-                    error.message ?: "دانلود مدل ترجمه ناموفق بود.",
-                    Toast.LENGTH_LONG
-                ).show()
-                refreshTranslationModelStatus()
+                    "دانلود ناموفق بود: $translationModelError\\nاتصال Wi-Fi و فضای خالی دستگاه را بررسی کن؛ سپس دوباره تلاش کن."
+                deleteTranslationModelButton.isEnabled = false
+                deleteTranslationModelButton.visibility = View.GONE
+                Toast.makeText(this, "دانلود مدل ترجمه ناموفق بود؛ امکان تلاش دوباره وجود دارد.", Toast.LENGTH_LONG).show()
             }
     }
 
@@ -425,6 +461,7 @@ class SettingsActivity : Activity() {
             .addOnSuccessListener {
                 if (isFinishing || isDestroyed) return@addOnSuccessListener
                 translationModelBusy = false
+                translationModelError = null
                 translationModelProgress.visibility = View.GONE
                 Toast.makeText(this, "مدل ترجمه از حافظه حذف شد.", Toast.LENGTH_SHORT).show()
                 refreshTranslationModelStatus()
@@ -432,14 +469,12 @@ class SettingsActivity : Activity() {
             .addOnFailureListener { error ->
                 if (isFinishing || isDestroyed) return@addOnFailureListener
                 translationModelBusy = false
+                translationModelError = error.message ?: "خطای نامشخص"
                 translationModelProgress.visibility = View.GONE
-                translationModelStatusText.text = "حذف مدل ناموفق بود: ${error.message ?: "خطای نامشخص"}"
-                Toast.makeText(
-                    this,
-                    error.message ?: "حذف مدل ترجمه انجام نشد.",
-                    Toast.LENGTH_LONG
-                ).show()
-                refreshTranslationModelStatus()
+                translationModelStatusText.text = "حذف مدل ناموفق بود: $translationModelError"
+                downloadTranslationModelButton.isEnabled = true
+                deleteTranslationModelButton.isEnabled = true
+                Toast.makeText(this, "حذف مدل ترجمه انجام نشد؛ دوباره تلاش کن.", Toast.LENGTH_LONG).show()
             }
     }
 
@@ -702,7 +737,13 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for API 29 compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_INSTALL_PERMISSION) {
+        if (requestCode == REQUEST_EXPORT_BACKUP) {
+            if (resultCode == Activity.RESULT_OK && data?.data != null) exportBackup(data.data!!)
+            return
+        } else if (requestCode == REQUEST_IMPORT_BACKUP) {
+            if (resultCode == Activity.RESULT_OK && data?.data != null) confirmRestoreBackup(data.data!!)
+            return
+        } else if (requestCode == REQUEST_INSTALL_PERMISSION) {
             val update = pendingUpdate
             pendingUpdate = null
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
@@ -718,6 +759,77 @@ class SettingsActivity : Activity() {
                 "نصب انجام نشد؛ فایل موقت پاک شد."
             }
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun chooseBackupDestination() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "Huawei-News-backup.json")
+        }
+        startActivityForResult(intent, REQUEST_EXPORT_BACKUP)
+    }
+
+    private fun chooseBackupSource() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_BACKUP)
+    }
+
+    private fun exportBackup(uri: Uri) {
+        io.execute {
+            try {
+                val json = BackupRestoreManager.createBackup(this).toString(2)
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(json.toByteArray(StandardCharsets.UTF_8))
+                } ?: throw IllegalStateException("ساخت فایل پشتیبان ممکن نشد.")
+                runOnUiThread {
+                    Toast.makeText(this, "نسخهٔ پشتیبان خبرها، نشان‌شده‌ها، تاریخچه و تنظیمات ذخیره شد.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, error.message ?: "تهیهٔ نسخهٔ پشتیبان ناموفق بود.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun confirmRestoreBackup(uri: Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("بازیابی نسخهٔ پشتیبان")
+            .setMessage("خبرها، نشان‌شده‌ها، تاریخچه و تنظیمات فعلی با اطلاعات داخل فایل جایگزین می‌شوند. پیش از ادامه مطمئن شو فایل را خودت انتخاب کرده‌ای.")
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("بازیابی") { _, _ -> restoreBackup(uri) }
+            .show()
+    }
+
+    private fun restoreBackup(uri: Uri) {
+        io.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("خواندن فایل پشتیبان ممکن نشد.")
+                require(bytes.size <= MAX_BACKUP_BYTES) { "حجم فایل پشتیبان بیش از حد مجاز است." }
+                val json = JSONObject(String(bytes, StandardCharsets.UTF_8))
+                val summary = BackupRestoreManager.restore(this, json)
+                NewsSyncScheduler.apply(this)
+                runOnUiThread {
+                    AppTheme.apply(this)
+                    Toast.makeText(
+                        this,
+                        "بازیابی انجام شد: ${summary.newsCount} خبر، ${summary.favoriteCount} نشان‌شده و ${summary.historyCount} سابقه.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    recreate()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, error.message ?: "بازیابی نسخهٔ پشتیبان ناموفق بود.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -824,5 +936,8 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQUEST_INSTALL_PERMISSION = 2402
         private const val REQUEST_INSTALL_APK = 2403
+        private const val REQUEST_EXPORT_BACKUP = 2404
+        private const val REQUEST_IMPORT_BACKUP = 2405
+        private const val MAX_BACKUP_BYTES = 8 * 1024 * 1024
     }
 }
