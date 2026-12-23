@@ -14,7 +14,7 @@ object SettingsPolicy {
         return NewsOrdering.sort(items, newestFirst).take(limit.coerceIn(1, 50))
     }
 
-    fun shouldLoadImages(showImages: Boolean, wifiOnly: Boolean, wifiConnected: Boolean): Boolean {
-        return showImages && (!wifiOnly || wifiConnected)
+    fun shouldLoadImages(showImages: Boolean, wifiOnly: Boolean, unmeteredNetwork: Boolean): Boolean {
+        return showImages && (!wifiOnly || unmeteredNetwork)
     }
 }
