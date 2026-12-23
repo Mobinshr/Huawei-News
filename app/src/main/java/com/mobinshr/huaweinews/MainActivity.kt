@@ -14,10 +14,11 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var repository: NewsRepository
     private lateinit var updateManager: UpdateManager
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
     private var refreshInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -41,6 +43,14 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.buttonSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<Button>(R.id.buttonFavorites).setOnClickListener {
+            startActivity(Intent(this, LibraryActivity::class.java)
+                .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_FAVORITES))
+        }
+        findViewById<Button>(R.id.buttonHistory).setOnClickListener {
+            startActivity(Intent(this, LibraryActivity::class.java)
+                .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_HISTORY))
         }
 
         renderNews(repository.cached())
