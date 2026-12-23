@@ -22,7 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.io.ByteArrayOutputStream
+import java.io.BufferedInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -327,42 +327,31 @@ class NewsDetailActivity : AppCompatActivity() {
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
         try {
-            val bytes = connection.getInputStream().use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                var totalBytes = 0
-                while (true) {
-                    if (Thread.currentThread().isInterrupted) {
-                        throw InterruptedException("Image request was cancelled")
-                    }
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    totalBytes += count
-                    require(totalBytes <= MAX_IMAGE_BYTES) { "Image response exceeds the memory limit" }
-                    output.write(buffer, 0, count)
+            val input = BufferedInputStream(connection.getInputStream(), 16 * 1024)
+            input.use { stream ->
+                // Image dimensions are stored near the beginning of common JPEG, PNG and WebP files.
+                stream.mark(MAX_IMAGE_HEADER_BYTES)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(stream, null, bounds)
+                stream.reset()
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+                val targetWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(160))
+                val targetHeight = dp(190)
+                var sampleSize = 1
+                while (
+                    bounds.outWidth / (sampleSize * 2) >= targetWidth &&
+                    bounds.outHeight / (sampleSize * 2) >= targetHeight
+                ) {
+                    sampleSize *= 2
                 }
-                output.toByteArray()
-            }
 
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-            val targetWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(160))
-            val targetHeight = dp(190)
-            var sampleSize = 1
-            while (
-                bounds.outWidth / (sampleSize * 2) >= targetWidth &&
-                bounds.outHeight / (sampleSize * 2) >= targetHeight
-            ) {
-                sampleSize *= 2
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                return BitmapFactory.decodeStream(stream, null, options)
             }
-
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         } finally {
             (connection as? HttpURLConnection)?.disconnect()
         }
@@ -498,6 +487,6 @@ class NewsDetailActivity : AppCompatActivity() {
         private const val MENU_COPY_SELECTED = 7101
         private const val MENU_TRANSLATE_SELECTED = 7102
         private const val MAX_SELECTED_TRANSLATION_CHARS = 1800
-        private const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
+        private const val MAX_IMAGE_HEADER_BYTES = 1024 * 1024
     }
 }
