@@ -5,7 +5,8 @@ import org.json.JSONArray
 import java.util.LinkedHashMap
 
 class NewsStorage(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("news-storage", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("news-storage", Context.MODE_PRIVATE)
 
     @Synchronized
     fun load(): List<NewsItem> {
@@ -22,7 +23,8 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun mergeLatest(latest: List<NewsItem>): List<NewsItem> {
-        val previousById = load().associateBy { it.id }
+        val previousItems = load()
+        val previousById = previousItems.associateBy { it.id }
         val merged = LinkedHashMap<String, NewsItem>()
         latest.forEach { fresh ->
             if (fresh.id.isNotBlank()) {
@@ -34,10 +36,10 @@ class NewsStorage(context: Context) {
                 }
             }
         }
-        load().forEach { old ->
+        previousItems.forEach { old ->
             if (!merged.containsKey(old.id)) merged[old.id] = old
         }
-        val result = merged.values.take(MAX_ITEMS)
+        val result = merged.values.take(AppSettings(appContext).maxSavedNews)
         save(result)
         return result
     }
@@ -45,8 +47,16 @@ class NewsStorage(context: Context) {
     @Synchronized
     fun save(items: List<NewsItem>) {
         val array = JSONArray()
-        items.take(MAX_ITEMS).forEach { array.put(it.toJson()) }
+        items.take(AppSettings(appContext).maxSavedNews).forEach { array.put(it.toJson()) }
         preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
+    }
+
+    @Synchronized
+    fun enforceLimit(): Int {
+        val current = load()
+        val limited = current.take(AppSettings(appContext).maxSavedNews)
+        if (limited.size != current.size) save(limited)
+        return limited.size
     }
 
     @Synchronized
@@ -57,12 +67,16 @@ class NewsStorage(context: Context) {
     }
 
     @Synchronized
+    fun clearTranslations() {
+        save(load().map { it.copy(translatedText = null) })
+    }
+
+    @Synchronized
     fun clear() {
         preferences.edit().remove(KEY_ITEMS).apply()
     }
 
     companion object {
         private const val KEY_ITEMS = "items"
-        private const val MAX_ITEMS = 100
     }
 }
