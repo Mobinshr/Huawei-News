@@ -97,7 +97,7 @@ class TranslationEngine(context: Context) {
     }
 
     private fun isPersianTranslationModelDownloaded(): Boolean {
-        persianModelDownloaded?.let { return it }
+        if (persianModelDownloaded == true) return true
         val model = TranslateRemoteModel.Builder(TranslateLanguage.PERSIAN).build()
         val downloaded = AtomicReference(false)
         val failure = AtomicReference<Exception?>()
@@ -113,7 +113,9 @@ class TranslationEngine(context: Context) {
 
         if (!completed.await(20, TimeUnit.SECONDS)) return false
         failure.get()?.let { throw it }
-        return downloaded.get().also { persianModelDownloaded = it }
+        return downloaded.get().also { isDownloaded ->
+            if (isDownloaded) persianModelDownloaded = true
+        }
     }
 
     private fun translateOnDevice(text: String): String? {
