@@ -70,7 +70,7 @@ class SettingsActivity : AppCompatActivity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(18), dp(18), dp(28))
+            setPadding(dp(18), dp(14), dp(18), dp(30))
         }
         scroll.addView(page)
         setContentView(scroll)
@@ -80,13 +80,26 @@ class SettingsActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        toolbar.addView(TextView(this).apply {
+        val titleColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        titleColumn.addView(TextView(this).apply {
             text = "تنظیمات"
-            textSize = 25f
+            textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.text_primary))
-        }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        toolbar.addView(makeButton("بازگشت") { finish() }, LinearLayout.LayoutParams(dp(104), dp(46)))
+        })
+        titleColumn.addView(TextView(this).apply {
+            text = "شخصی‌سازی تجربهٔ خبرخوان"
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(3), 0, 0)
+        })
+        toolbar.addView(titleColumn, LinearLayout.LayoutParams(0, dp(58), 1f))
+        val backButton = makeButton("بازگشت") { finish() }
+        NewsUi.styleButton(backButton, primary = false)
+        toolbar.addView(backButton, LinearLayout.LayoutParams(dp(104), dp(46)))
         page.addView(toolbar)
 
         val newsSection = section(page, "دریافت خبرها", "نحوهٔ تازه‌سازی، مرتب‌سازی و نگهداری خبرها را مدیریت کن.")
@@ -552,7 +565,11 @@ class SettingsActivity : AppCompatActivity() {
         selectedIndex: Int,
         onSelected: (Int) -> Unit
     ) {
-        val spinner = Spinner(this)
+        val spinner = Spinner(this).apply {
+            background = NewsUi.surfaceCard(this@SettingsActivity, 13)
+            setPadding(dp(12), 0, dp(12), 0)
+            dropDownVerticalOffset = dp(4)
+        }
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, options).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
@@ -577,11 +594,8 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.surface))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), getColor(R.color.outline))
-            }
+            background = NewsUi.surfaceCard(this@SettingsActivity, 22)
+            elevation = dp(1).toFloat()
         }
         card.addView(TextView(this).apply {
             text = title
@@ -635,7 +649,8 @@ class SettingsActivity : AppCompatActivity() {
         })
         val toggle = Switch(this).apply {
             isChecked = checked
-            buttonTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
+            thumbTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
+            trackTintList = ColorStateList.valueOf(getColor(R.color.blue_100))
             setOnCheckedChangeListener { _, value -> onChanged(value) }
         }
         row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(48)))
@@ -661,10 +676,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun makeButton(title: String, action: () -> Unit): Button {
         return Button(this).apply {
             text = title
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(getColor(R.color.white))
-            backgroundTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
+            NewsUi.styleButton(this, primary = true)
             setOnClickListener { action() }
         }
     }

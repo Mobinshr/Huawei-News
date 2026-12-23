@@ -59,10 +59,16 @@ class LibraryActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
         titleRow.addView(Button(this).apply {
             text = "بازگشت"
-            isAllCaps = false
+            NewsUi.styleButton(this, primary = false)
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(96), dp(46)))
         header.addView(titleRow)
+        header.addView(TextView(this).apply {
+            text = "کتابخانهٔ شخصی خبرها"
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(2), 0, dp(10))
+        })
 
         header.addView(TextView(this).apply {
             text = if (mode == MODE_HISTORY) {
@@ -78,7 +84,7 @@ class LibraryActivity : AppCompatActivity() {
         if (mode == MODE_HISTORY) {
             header.addView(Button(this).apply {
                 text = "پاک کردن تاریخچه"
-                isAllCaps = false
+                NewsUi.styleButton(this, primary = false)
                 setOnClickListener {
                     UserLibrary(this@LibraryActivity).clearHistory()
                     renderItems()
@@ -179,20 +185,24 @@ class LibraryActivity : AppCompatActivity() {
             val card = LinearLayout(this@LibraryActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(15), dp(14), dp(15), dp(14))
-                background = getDrawable(R.drawable.empty_panel)
+                setPadding(dp(17), dp(16), dp(17), dp(16))
+                background = NewsUi.surfaceCard(this@LibraryActivity, 20)
+                elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
             }
             val title = TextView(this@LibraryActivity).apply {
-                textSize = 15f
+                textSize = 16f
+                maxLines = 4
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.text_primary))
+                setLineSpacing(dp(2).toFloat(), 1f)
             }
             val meta = TextView(this@LibraryActivity).apply {
                 textSize = 11f
-                setTextColor(getColor(R.color.text_secondary))
-                setPadding(0, dp(7), 0, 0)
+                setTextColor(getColor(R.color.blue_700))
+                setPadding(0, dp(10), 0, 0)
             }
             card.addView(title)
             card.addView(meta)

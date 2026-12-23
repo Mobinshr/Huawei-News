@@ -4,8 +4,8 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:layoutDirection="rtl"
-    android:paddingTop="18dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="16dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,14 +13,38 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <ImageView
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/empty_panel"
+            android:clipToOutline="true"
+            android:contentDescription="نشان هواوی"
+            android:scaleType="centerCrop"
+            android:src="@drawable/huawei_brand_icon" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:text="@string/latest_news"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="اخبار هواوی"
+                android:textColor="@color/text_primary"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="HUAWEI NEWS  •  تازه‌ترین خبرها"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/buttonSettings"
@@ -33,7 +57,45 @@
             android:padding="0dp"
             android:text="⚙"
             android:textColor="@color/white"
-            android:textSize="22sp" />
+            android:textSize="21sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/header_panel"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="HUAWEI CENTRAL  /  NEWS"
+            android:textColor="#FFFFCDD2"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="نبض تازهٔ دنیای هواوی"
+            android:textColor="@color/white"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:lineSpacingExtra="2dp"
+            android:text="خبرها، محصولات و تازه‌های فناوری را در یک خبرخوان مرتب دنبال کن."
+            android:textColor="#FFFBEAEC"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -43,28 +105,38 @@
         android:orientation="horizontal">
 
         <Button
+            android:id="@+id/buttonRefresh"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:text="تازه‌سازی"
+            android:textAllCaps="false"
+            android:textColor="@color/white" />
+
+        <View android:layout_width="7dp" android:layout_height="1dp" />
+
+        <Button
             android:id="@+id/buttonFavorites"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="46dp"
             android:layout_weight="1"
-            android:backgroundTint="@color/blue_700"
+            android:minWidth="0dp"
             android:text="نشان‌شده‌ها"
-            android:textColor="@color/white"
-            android:textAllCaps="false" />
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary" />
 
-        <View
-            android:layout_width="8dp"
-            android:layout_height="1dp" />
+        <View android:layout_width="7dp" android:layout_height="1dp" />
 
         <Button
             android:id="@+id/buttonHistory"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="46dp"
             android:layout_weight="1"
-            android:backgroundTint="@color/blue_700"
-            android:text="تاریخچهٔ مطالعه"
-            android:textColor="@color/white"
-            android:textAllCaps="false" />
+            android:minWidth="0dp"
+            android:text="تاریخچه"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary" />
     </LinearLayout>
 
     <LinearLayout
