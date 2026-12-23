@@ -178,15 +178,8 @@ class SettingsActivity : AppCompatActivity() {
         val translationSection = section(
             page,
             "ترجمه",
-            "مدل ترجمهٔ آفلاین داخل APK نیست؛ در صورت نیاز آن را جداگانه و با Wi-Fi دانلود کن. حجم مدل حدود ۳۰ مگابایت است."
+            "هنگام باز کردن هر خبر، ترجمهٔ فارسی به‌صورت خودکار نمایش داده می‌شود. مدل آفلاین را جداگانه دانلود کن؛ ترجمهٔ آنلاین جایگزین اختیاری است."
         )
-        addSwitchRow(
-            translationSection,
-            "ترجمهٔ خودکار هنگام باز کردن خبر",
-            "اگر خاموش باشد، ترجمه فقط با زدن دکمهٔ ترجمه انجام می‌شود.",
-            appSettings.automaticTranslation
-        ) { appSettings.automaticTranslation = it }
-
         translationModelStatusText = TextView(this).apply {
             text = "در حال بررسی وضعیت مدل ترجمه..."
             textSize = 12f
@@ -261,7 +254,7 @@ class SettingsActivity : AppCompatActivity() {
         dataSection.addView(imageNetworkContainer)
         imageNetworkContainer.visibility = if (appSettings.showNewsImages) View.VISIBLE else View.GONE
 
-        val readingSection = section(page, "مطالعه و نمایش", "ظاهر صفحهٔ جزئیات خبر را مطابق سلیقه‌ات تنظیم کن.")
+        val readingSection = section(page, "مطالعه و نمایش", "در صفحهٔ خبر فقط ترجمهٔ فارسی نمایش داده می‌شود.")
         addChoiceRow(
             readingSection,
             "اندازهٔ متن خبر",
@@ -283,13 +276,6 @@ class SettingsActivity : AppCompatActivity() {
             AppTheme.apply(this)
             recreate()
         }
-        addSwitchRow(
-            readingSection,
-            "نمایش متن اصلی انگلیسی",
-            "متن اصلی را زیر ترجمهٔ فارسی نشان بده.",
-            appSettings.showOriginalText
-        ) { appSettings.showOriginalText = it }
-
         addSwitchRow(
             readingSection,
             "روشن ماندن صفحه هنگام مطالعه",
