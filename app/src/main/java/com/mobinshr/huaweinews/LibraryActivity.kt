@@ -1,59 +1,70 @@
 package com.mobinshr.huaweinews
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class LibraryActivity : AppCompatActivity() {
-    private lateinit var list: LinearLayout
+    private lateinit var list: ListView
+    private lateinit var adapter: LibraryAdapter
     private var mode: String = MODE_FAVORITES
+    private var hasResumedOnce = false
+    private val io = Executors.newSingleThreadExecutor()
+    private val dateFormat = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale("fa"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_FAVORITES
 
-        val scroll = ScrollView(this).apply {
+        list = ListView(this).apply {
             setBackgroundColor(getColor(R.color.background))
-            isFillViewport = true
+            divider = ColorDrawable(getColor(R.color.background))
+            dividerHeight = dp(10)
+            selector = ColorDrawable(Color.TRANSPARENT)
+            clipToPadding = false
+            setPadding(dp(18), 0, dp(18), dp(24))
         }
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(18), dp(18), dp(24))
-        }
-        scroll.addView(page)
-        setContentView(scroll)
 
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(18), 0, dp(12))
+        }
+        val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        header.addView(TextView(this).apply {
+        titleRow.addView(TextView(this).apply {
             text = if (mode == MODE_HISTORY) "تاریخچهٔ مطالعه" else "خبرهای نشان‌شده"
             textSize = 23f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.text_primary))
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        header.addView(Button(this).apply {
+        titleRow.addView(Button(this).apply {
             text = "بازگشت"
             isAllCaps = false
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(96), dp(46)))
-        page.addView(header)
+        header.addView(titleRow)
 
-        page.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = if (mode == MODE_HISTORY) {
                 "۱۰۰ خبر آخری که باز کرده‌ای در اینجا نگهداری می‌شود."
             } else {
@@ -64,13 +75,8 @@ class LibraryActivity : AppCompatActivity() {
             setPadding(0, dp(2), 0, dp(12))
         })
 
-        list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        page.addView(list)
         if (mode == MODE_HISTORY) {
-            page.addView(Button(this).apply {
+            header.addView(Button(this).apply {
                 text = "پاک کردن تاریخچه"
                 isAllCaps = false
                 setOnClickListener {
@@ -80,81 +86,132 @@ class LibraryActivity : AppCompatActivity() {
                 }
             })
         }
+
+        list.addHeaderView(header, null, false)
+        adapter = LibraryAdapter()
+        list.adapter = adapter
+        setContentView(list)
         renderItems()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::list.isInitialized) renderItems()
+        if (!hasResumedOnce) {
+            hasResumedOnce = true
+            return
+        }
+        renderItems()
     }
 
     private fun renderItems() {
-        list.removeAllViews()
-        val news = NewsStorage(this).load().associateBy { it.id }
-        val library = UserLibrary(this)
-        val entries = if (mode == MODE_HISTORY) {
-            library.history().mapNotNull { entry ->
-                news[entry.newsId]?.let { item -> item to entry.viewedAt }
-            }
-        } else {
-            library.favoriteIds().mapNotNull { id -> news[id]?.let { item -> item to 0L } }
-        }
-
-        if (entries.isEmpty()) {
-            list.addView(TextView(this).apply {
-                text = if (mode == MODE_HISTORY) {
-                    "هنوز خبری در تاریخچه ثبت نشده است."
-                } else {
-                    "هنوز خبری را نشان نکرده‌ای."
+        // File-backed preferences can contain up to 200 full news records; parse them off the UI thread.
+        io.execute {
+            val news = NewsStorage(applicationContext).load().associateBy { it.id }
+            val library = UserLibrary(applicationContext)
+            val entries = if (mode == MODE_HISTORY) {
+                library.history().mapNotNull { entry ->
+                    news[entry.newsId]?.let { item -> item to entry.viewedAt }
                 }
-                textSize = 14f
-                setTextColor(getColor(R.color.text_secondary))
-                setPadding(dp(12), dp(28), dp(12), dp(28))
-                gravity = Gravity.CENTER
-            })
-            return
+            } else {
+                library.favoriteIds().mapNotNull { id ->
+                    news[id]?.let { item -> item to 0L }
+                }
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) adapter.submitList(entries)
+            }
+        }
+    }
+
+    private inner class LibraryAdapter : BaseAdapter() {
+        private var entries: List<Pair<NewsItem, Long>> = emptyList()
+
+        fun submitList(updated: List<Pair<NewsItem, Long>>) {
+            if (entries == updated) return
+            entries = updated.toList()
+            notifyDataSetChanged()
         }
 
-        entries.forEach { (item, viewedAt) ->
-            val card = LinearLayout(this).apply {
+        override fun getCount(): Int = entries.size.coerceAtLeast(1)
+
+        override fun getItem(position: Int): Pair<NewsItem, Long>? = entries.getOrNull(position)
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            if (entries.isEmpty()) {
+                return (convertView as? TextView ?: TextView(this@LibraryActivity).apply {
+                    textSize = 14f
+                    setTextColor(getColor(R.color.text_secondary))
+                    setPadding(dp(12), dp(28), dp(12), dp(28))
+                    gravity = Gravity.CENTER
+                }).apply {
+                    text = if (mode == MODE_HISTORY) {
+                        "هنوز خبری در تاریخچه ثبت نشده است."
+                    } else {
+                        "هنوز خبری را نشان نکرده‌ای."
+                    }
+                }
+            }
+
+            val holder = if (convertView?.tag is LibraryRowHolder) {
+                convertView.tag as LibraryRowHolder
+            } else {
+                createRowHolder()
+            }
+            val (item, viewedAt) = entries[position]
+            holder.title.text = item.text.take(180) + if (item.text.length > 180) "…" else ""
+            holder.meta.text = if (viewedAt > 0L) {
+                "مطالعه: " + dateFormat.format(Date(viewedAt))
+            } else {
+                item.publishedAt.ifBlank { "@HuaweiCentral" }
+            }
+            holder.root.setOnClickListener {
+                startActivity(
+                    Intent(this@LibraryActivity, NewsDetailActivity::class.java)
+                        .putExtra(NewsDetailActivity.EXTRA_NEWS_ID, item.id)
+                )
+            }
+            return holder.root
+        }
+
+        private fun createRowHolder(): LibraryRowHolder {
+            val card = LinearLayout(this@LibraryActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(dp(15), dp(14), dp(15), dp(14))
                 background = getDrawable(R.drawable.empty_panel)
                 isClickable = true
                 isFocusable = true
-                setOnClickListener {
-                    startActivity(
-                        Intent(this@LibraryActivity, NewsDetailActivity::class.java)
-                            .putExtra(NewsDetailActivity.EXTRA_NEWS_ID, item.id)
-                    )
-                }
             }
-            card.addView(TextView(this).apply {
-                text = item.text.take(180) + if (item.text.length > 180) "…" else ""
+            val title = TextView(this@LibraryActivity).apply {
                 textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.text_primary))
-            })
-            val meta = if (viewedAt > 0L) {
-                "مطالعه: " + SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale("fa")).format(Date(viewedAt))
-            } else {
-                item.publishedAt.ifBlank { "@HuaweiCentral" }
             }
-            card.addView(TextView(this).apply {
-                text = meta
+            val meta = TextView(this@LibraryActivity).apply {
                 textSize = 11f
                 setTextColor(getColor(R.color.text_secondary))
                 setPadding(0, dp(7), 0, 0)
-            })
-            list.addView(card, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            }
+            card.addView(title)
+            card.addView(meta)
+            return LibraryRowHolder(card, title, meta).also { card.tag = it }
         }
     }
 
+    private data class LibraryRowHolder(
+        val root: LinearLayout,
+        val title: TextView,
+        val meta: TextView
+    )
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        io.shutdown()
+        super.onDestroy()
+    }
 
     companion object {
         const val EXTRA_MODE = "library_mode"
