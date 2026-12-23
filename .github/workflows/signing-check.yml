@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-signing-${{ github.ref }}
+  group: verify-signing-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
 
       - name: Restore permanent Mobin Apps signing key
         env:
-          MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
+          MOBIN_APPS_SIGNING_BUNDLE: \${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -102,17 +102,42 @@ jobs:
       - name: Build signed release APK
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon clean assembleRelease
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          IFS='.' read -r major minor patch <<< "$VERSION"
+          version_code=$((major * 1000000 + minor * 1000 + patch))
+          ./gradlew --no-daemon clean assembleRelease \
+            -PAPP_VERSION="$VERSION" \
+            -PAPP_VERSION_CODE="$version_code"
           mkdir -p signing-check
           cp app/build/outputs/apk/release/app-release.apk signing-check/Huawei-News-signed-check.apk
 
-      - name: Verify APK signature and print certificate fingerprint
+      - name: Apply permanent Mobin Apps V1/V2/V3 signature
         shell: bash
         run: |
           set -euo pipefail
           APK="signing-check/Huawei-News-signed-check.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 29 "$APK" 2>&1)"
+          SIGNED_APK="$RUNNER_TEMP/huawei-news-mobin-apps-signed.apk"
+          "$APKSIGNER" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            "$APK"
+          mv "$SIGNED_APK" "$APK"
+
+      - name: Verify APK signature and shared certificate fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="signing-check/Huawei-News-signed-check.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"

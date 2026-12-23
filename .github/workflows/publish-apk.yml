@@ -1,20 +1,20 @@
-name: Build and publish APK
+name: Build and publish stable APK
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: huawei-news-stable-release
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Build and publish Mobin Apps-signed Huawei News APK
+    name: Test, sign and publish official stable Huawei News APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -37,28 +37,38 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate release tag and calculate version code
+      - name: Determine stable version
         id: version
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release tags must look like v1.2.3"
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::VERSION must contain a semantic version such as 0.1.0"
             exit 1
           fi
           IFS='.' read -r major minor patch <<< "$version"
           if (( major > 999 || minor > 999 || patch > 999 )); then
-            echo "Version components must be between 0 and 999."
+            echo "::error::VERSION components must be between 0 and 999"
             exit 1
           fi
           version_code=$((major * 1000000 + minor * 1000 + patch))
+          tag="v$version"
           echo "app_version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Stable release $tag already exists; refusing to overwrite it."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Restore permanent Mobin Apps signing key
         env:
-          MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
+          MOBIN_APPS_SIGNING_BUNDLE: \${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -118,19 +128,46 @@ jobs:
           print("Mobin Apps signing bundle parsed and keystore restored.")
           PY
 
-      - name: Build stable signed APK
+      - name: Run unit tests and build release APK
+        if: steps.version.outputs.skip != 'true'
+        env:
+          ANDROID_KEYSTORE_PATH: \${{ runner.temp }}/mobin-apps-release.jks
+          ANDROID_KEYSTORE_PASSWORD: \${{ env.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ env.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ env.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon clean assembleRelease \
-            -PAPP_VERSION="${{ steps.version.outputs.app_version }}" \
-            -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          set -euo pipefail
+          ./gradlew --no-daemon clean testDebugUnitTest assembleRelease \
+            -PAPP_VERSION="\${{ steps.version.outputs.app_version }}" \
+            -PAPP_VERSION_CODE="\${{ steps.version.outputs.version_code }}"
 
-      - name: Verify permanent Mobin Apps V1/V2/V3 signature
+      - name: Apply permanent Mobin Apps V1/V2/V3 signature
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 29 "$APK" 2>&1)"
+          SIGNED_APK="$RUNNER_TEMP/huawei-news-mobin-apps-signed.apk"
+          "$APKSIGNER" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            "$APK"
+          mv "$SIGNED_APK" "$APK"
+
+      - name: Verify APK signature and shared certificate fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
@@ -142,16 +179,67 @@ jobs:
           echo "APK certificate matches the shared Mobin Apps signing certificate."
           sha256sum "$APK"
 
-      - name: Prepare single APK release asset
+      - name: Prepare the single APK asset
+        if: steps.version.outputs.skip != 'true'
         run: |
+          set -euo pipefail
           mkdir -p release
           cp app/build/outputs/apk/release/app-release.apk release/Huawei-News.apk
           sha256sum release/Huawei-News.apk
 
-      - name: Publish GitHub Release
+      - name: Publish official stable GitHub Release
+        if: steps.version.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Huawei News ${{ github.ref_name }}
-          generate_release_notes: true
+          token: \${{ secrets.GITHUB_TOKEN }}
+          tag_name: \${{ steps.version.outputs.tag_name }}
+          target_commitish: main
+          name: Huawei News \${{ steps.version.outputs.tag_name }}
+          draft: false
+          prerelease: false
           fail_on_unmatched_files: true
           files: release/Huawei-News.apk
+          body: |
+            # Huawei News \${{ steps.version.outputs.app_version }}
+
+            نسخهٔ پایدار برای Android 10 و بالاتر.
+
+            ## امکانات
+            - دریافت خبرهای عمومی کانال Huawei Central.
+            - نمایش خبرها به‌صورت جداگانه و نگهداری محلی.
+            - ترجمهٔ انگلیسی به فارسی هنگام باز کردن خبر.
+            - تازه‌سازی دستی و همگام‌سازی دوره‌ای.
+            - بررسی و دریافت به‌روزرسانی از داخل برنامه.
+
+            ## اطلاعات انتشار
+            - Package: \`com.mobinshr.huaweinews\`
+            - Version code: \${{ steps.version.outputs.version_code }}
+            - Minimum Android: 10 (API 29)
+            - امضا: کلید مشترک Mobin Apps با V1/V2/V3.
+
+            ## نکتهٔ حریم خصوصی
+            در صورت در دسترس نبودن ترجمهٔ آفلاین، متن خبر ممکن است برای ترجمه به سرویس MyMemory ارسال شود.
+
+      - name: Keep only the latest five stable releases
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          releases_json="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq 'add')"
+          mapfile -t old_tags < <(
+            jq -r '
+              map(select(.draft == false and .prerelease == false and .published_at != null))
+              | sort_by(.published_at)
+              | reverse
+              | .[5:]
+              | .[].tag_name
+            ' <<< "$releases_json"
+          )
+          for tag in "\${old_tags[@]}"; do
+            [[ -n "$tag" ]] || continue
+            echo "Deleting old stable release and tag: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+          echo "Stable release retention completed."

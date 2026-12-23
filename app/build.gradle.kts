@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val defaultAppVersion = rootProject.file("VERSION").readText().trim()
+require(defaultAppVersion.matches(Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"""))) {
+    "VERSION must contain a semantic version such as 0.1.0"
+}
+
 val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
@@ -17,7 +22,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("1").get().toInt()
-        versionName = providers.gradleProperty("APP_VERSION").orElse("0.1.0").get()
+        versionName = providers.gradleProperty("APP_VERSION").orElse(defaultAppVersion).get()
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         buildConfigField("String", "RELEASE_APPLICATION_ID", "\"com.mobinshr.huaweinews\"")
     }
