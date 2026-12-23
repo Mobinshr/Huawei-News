@@ -104,8 +104,8 @@ class NewsDetailActivity : Activity() {
         val unmeteredNetwork = isUnmeteredNetwork()
         val shouldLoadImage = SettingsPolicy.shouldLoadImages(
             showImages = appSettings.showNewsImages,
-            wifiOnly = appSettings.imagesWifiOnly,
-            wifiConnected = unmeteredNetwork
+            wifiOnly = appSettings.imagesOnUnmeteredNetworkOnly,
+            unmeteredNetwork = unmeteredNetwork
         )
         if (shouldLoadImage && !item.imageUrl.isNullOrBlank()) {
             val image = ImageView(this).apply {
@@ -125,7 +125,7 @@ class NewsDetailActivity : Activity() {
             }
         } else if (
             appSettings.showNewsImages &&
-            appSettings.imagesWifiOnly &&
+            appSettings.imagesOnUnmeteredNetworkOnly &&
             !unmeteredNetwork &&
             !item.imageUrl.isNullOrBlank()
         ) {
