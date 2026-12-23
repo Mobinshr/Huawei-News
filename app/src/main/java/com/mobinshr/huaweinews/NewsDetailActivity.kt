@@ -159,6 +159,9 @@ class NewsDetailActivity : Activity() {
             }
         }, matchWidth())
 
+        val olderDirection = if (appSettings.newestFirst) 1 else -1
+        val olderPosition = position + olderDirection
+        val newerPosition = position - olderDirection
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -167,9 +170,9 @@ class NewsDetailActivity : Activity() {
         navigation.addView(Button(this).apply {
             text = "قدیمی‌تر"
             isAllCaps = false
-            isEnabled = position < items.lastIndex
+            isEnabled = olderPosition in items.indices
             setOnClickListener {
-                position++
+                position = olderPosition
                 render()
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -177,9 +180,9 @@ class NewsDetailActivity : Activity() {
         navigation.addView(Button(this).apply {
             text = "جدیدتر"
             isAllCaps = false
-            isEnabled = position > 0
+            isEnabled = newerPosition in items.indices
             setOnClickListener {
-                position--
+                position = newerPosition
                 render()
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
