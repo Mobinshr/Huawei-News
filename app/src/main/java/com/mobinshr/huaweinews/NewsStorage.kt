@@ -10,14 +10,20 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun load(): List<NewsItem> {
-        val raw = preferences.getString(KEY_ITEMS, "[]") ?: "[]"
-        return try {
-            val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { index ->
-                runCatching { NewsItem.fromJson(array.getJSONObject(index)) }.getOrNull()
-            }
-        } catch (_: Exception) {
-            emptyList()
+        cachedItems?.let { return it }
+        synchronized(CACHE_LOCK) {
+            cachedItems?.let { return it }
+            val raw = preferences.getString(KEY_ITEMS, "[]") ?: "[]"
+            val parsed = try {
+                val array = JSONArray(raw)
+                (0 until array.length()).mapNotNull { index ->
+                    runCatching { NewsItem.fromJson(array.getJSONObject(index)) }.getOrNull()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }.toList()
+            cachedItems = parsed
+            return parsed
         }
     }
 
@@ -56,9 +62,13 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun save(items: List<NewsItem>) {
+        val savedItems = items.take(AppSettings(appContext).maxSavedNews).toList()
         val array = JSONArray()
-        items.take(AppSettings(appContext).maxSavedNews).forEach { array.put(it.toJson()) }
-        preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
+        savedItems.forEach { array.put(it.toJson()) }
+        synchronized(CACHE_LOCK) {
+            preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
+            cachedItems = savedItems
+        }
     }
 
     @Synchronized
@@ -83,10 +93,17 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun clear() {
-        preferences.edit().remove(KEY_ITEMS).apply()
+        synchronized(CACHE_LOCK) {
+            preferences.edit().remove(KEY_ITEMS).apply()
+            cachedItems = emptyList()
+        }
     }
 
     companion object {
         private const val KEY_ITEMS = "items"
+        private val CACHE_LOCK = Any()
+
+        @Volatile
+        private var cachedItems: List<NewsItem>? = null
     }
 }

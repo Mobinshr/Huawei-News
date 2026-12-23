@@ -6,6 +6,7 @@ import android.os.Looper
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.google.mlkit.nl.translate.TranslateRemoteModel
@@ -26,6 +27,9 @@ class TranslationEngine(context: Context) {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val languageIdentifier = lazy { LanguageIdentification.getClient() }
+    private var persianTranslator: Translator? = null
+    private var persianModelDownloaded: Boolean? = null
 
     fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
         executor.execute {
@@ -77,27 +81,23 @@ class TranslationEngine(context: Context) {
      * Bundled ML Kit language identification works offline and does not rely on Google Play Services.
      */
     private fun detectLanguage(text: String): String {
-        val identifier = LanguageIdentification.getClient()
         val detected = AtomicReference<String?>()
         val failure = AtomicReference<Exception?>()
         val completed = CountDownLatch(1)
-        try {
-            identifier.identifyLanguage(text).addOnCompleteListener { task ->
-                if (task.isSuccessful) detected.set(task.result)
-                else failure.set(task.exception)
-                completed.countDown()
-            }
-            if (!completed.await(25, TimeUnit.SECONDS)) {
-                throw IllegalStateException("تشخیص زبان خبر بیش از حد طول کشید.")
-            }
-            failure.get()?.let { throw it }
-            return detected.get().orEmpty()
-        } finally {
-            identifier.close()
+        languageIdentifier.value.identifyLanguage(text).addOnCompleteListener { task ->
+            if (task.isSuccessful) detected.set(task.result)
+            else failure.set(task.exception)
+            completed.countDown()
         }
+        if (!completed.await(25, TimeUnit.SECONDS)) {
+            throw IllegalStateException("تشخیص زبان خبر بیش از حد طول کشید.")
+        }
+        failure.get()?.let { throw it }
+        return detected.get().orEmpty()
     }
 
     private fun isPersianTranslationModelDownloaded(): Boolean {
+        if (persianModelDownloaded == true) return true
         val model = TranslateRemoteModel.Builder(TranslateLanguage.PERSIAN).build()
         val downloaded = AtomicReference(false)
         val failure = AtomicReference<Exception?>()
@@ -113,37 +113,37 @@ class TranslationEngine(context: Context) {
 
         if (!completed.await(20, TimeUnit.SECONDS)) return false
         failure.get()?.let { throw it }
-        return downloaded.get()
+        return downloaded.get().also { isDownloaded ->
+            if (isDownloaded) persianModelDownloaded = true
+        }
     }
 
     private fun translateOnDevice(text: String): String? {
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.ENGLISH)
-            .setTargetLanguage(TranslateLanguage.PERSIAN)
-            .build()
-        val translator = Translation.getClient(options)
+        val translator = persianTranslator ?: Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.PERSIAN)
+                .build()
+        ).also { persianTranslator = it }
+
         val result = AtomicReference<String?>()
         val failure = AtomicReference<Exception?>()
         val completed = CountDownLatch(1)
 
-        try {
-            translator.translate(text).addOnCompleteListener { translateTask ->
-                if (translateTask.isSuccessful) {
-                    result.set(translateTask.result)
-                } else {
-                    failure.set(translateTask.exception)
-                }
-                completed.countDown()
+        translator.translate(text).addOnCompleteListener { translateTask ->
+            if (translateTask.isSuccessful) {
+                result.set(translateTask.result)
+            } else {
+                failure.set(translateTask.exception)
             }
-
-            if (!completed.await(90, TimeUnit.SECONDS)) {
-                throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")
-            }
-            failure.get()?.let { throw it }
-            return result.get()
-        } finally {
-            translator.close()
+            completed.countDown()
         }
+
+        if (!completed.await(90, TimeUnit.SECONDS)) {
+            throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")
+        }
+        failure.get()?.let { throw it }
+        return result.get()
     }
 
     private fun translateOnlineFallback(text: String): String {
@@ -193,6 +193,14 @@ class TranslationEngine(context: Context) {
     }
 
     fun close() {
+        // Queue cleanup behind active translations so ML Kit clients are not closed mid-task.
+        executor.execute {
+            runCatching { persianTranslator?.close() }
+            persianTranslator = null
+            if (languageIdentifier.isInitialized()) {
+                runCatching { languageIdentifier.value.close() }
+            }
+        }
         executor.shutdown()
     }
 }

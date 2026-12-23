@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
@@ -21,42 +22,42 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.BufferedInputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import androidx.appcompat.app.AppCompatActivity
 
 class NewsDetailActivity : AppCompatActivity() {
-    private lateinit var items: List<NewsItem>
+    private var items: List<NewsItem> = emptyList()
     private lateinit var storage: NewsStorage
+    private lateinit var userLibrary: UserLibrary
     private lateinit var translator: TranslationEngine
     private lateinit var appSettings: AppSettings
     private lateinit var content: LinearLayout
     private val imageExecutor = Executors.newSingleThreadExecutor()
+    private var imageLoadTask: Future<*>? = null
+    private var imageLoadGeneration = 0
+    private var imageLoadUrl: String? = null
+    private var activeImageView: ImageView? = null
+    private var loadedImageUrl: String? = null
+    private var loadedImage: Bitmap? = null
     private var position: Int = 0
+    private var lastRecordedNewsId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         storage = NewsStorage(this)
+        userLibrary = UserLibrary(this)
         translator = TranslationEngine(this)
         appSettings = AppSettings(this)
-        items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
 
         if (appSettings.keepScreenOnWhileReading) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-
-        val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
-        val requestedPosition = requestedId?.let { id ->
-            items.indexOfFirst { it.id == id }.takeIf { it >= 0 }
-        }
-        position = (requestedPosition ?: intent.getIntExtra(EXTRA_POSITION, 0))
-            .coerceIn(0, (items.size - 1).coerceAtLeast(0))
-        if (items.isEmpty()) {
-            finish()
-            return
         }
 
         val scroll = ScrollView(this).apply {
@@ -68,15 +69,46 @@ class NewsDetailActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
+        content.addView(TextView(this).apply {
+            text = "در حال بارگذاری خبر..."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(36), 0, dp(36))
+        })
         scroll.addView(content)
         setContentView(scroll)
-        render()
+
+        val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
+        val requestedPosition = intent.getIntExtra(EXTRA_POSITION, 0)
+        // Reading the JSON cache can involve hundreds of records; keep parsing off the UI thread.
+        imageExecutor.execute {
+            val loadedItems = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
+            val requestedIdPosition = requestedId?.let { id ->
+                loadedItems.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+            }
+            val selectedPosition = (requestedIdPosition ?: requestedPosition)
+                .coerceIn(0, (loadedItems.size - 1).coerceAtLeast(0))
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (loadedItems.isEmpty()) {
+                    finish()
+                    return@runOnUiThread
+                }
+                items = loadedItems
+                position = selectedPosition
+                render()
+            }
+        }
     }
 
     private fun render() {
         content.removeAllViews()
         val item = items[position]
-        UserLibrary(this).recordRead(item.id)
+        if (lastRecordedNewsId != item.id) {
+            userLibrary.recordRead(item.id)
+            lastRecordedNewsId = item.id
+        }
         val needsTranslation = item.translatedText.isNullOrBlank()
         val translateAutomatically = needsTranslation && appSettings.automaticTranslation
 
@@ -91,10 +123,10 @@ class NewsDetailActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         actions.addView(Button(this).apply {
-            text = if (UserLibrary(this@NewsDetailActivity).isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
+            text = if (userLibrary.isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
             isAllCaps = false
             setOnClickListener {
-                val added = UserLibrary(this@NewsDetailActivity).toggleFavorite(item.id)
+                val added = userLibrary.toggleFavorite(item.id)
                 text = if (added) "★ نشان‌شده" else "☆ نشان‌کردن"
                 Toast.makeText(
                     this@NewsDetailActivity,
@@ -142,22 +174,55 @@ class NewsDetailActivity : AppCompatActivity() {
             onlyOnUnmetered = appSettings.imagesOnUnmeteredOnly,
             isUnmetered = imageNetworkIsUnmetered
         )
-        if (canLoadImages && !item.imageUrl.isNullOrBlank()) {
+        val imageUrl = item.imageUrl?.takeIf { canLoadImages && it.isNotBlank() }
+        if (imageUrl != null) {
             val image = ImageView(this).apply {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = "تصویر خبر"
+                setBackgroundColor(getColor(R.color.surface))
             }
             content.addView(image)
-            imageExecutor.execute {
-                val bitmap = runCatching {
-                    URL(item.imageUrl).openConnection().apply {
-                        connectTimeout = 10_000
-                        readTimeout = 15_000
-                    }.getInputStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-                if (bitmap != null && !isFinishing) runOnUiThread { image.setImageBitmap(bitmap) }
+            activeImageView = image
+
+            if (loadedImageUrl == imageUrl && loadedImage != null) {
+                image.setImageBitmap(loadedImage)
+            } else if (imageLoadUrl != imageUrl) {
+                imageLoadTask?.cancel(true)
+                loadedImage?.recycle()
+                loadedImage = null
+                loadedImageUrl = null
+                imageLoadGeneration += 1
+                val generation = imageLoadGeneration
+                imageLoadUrl = imageUrl
+                imageLoadTask = imageExecutor.submit {
+                    val bitmap = runCatching { decodeNewsImage(imageUrl) }.getOrNull()
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed &&
+                            generation == imageLoadGeneration && imageLoadUrl == imageUrl &&
+                            bitmap != null
+                        ) {
+                            loadedImage = bitmap
+                            loadedImageUrl = imageUrl
+                            activeImageView?.setImageBitmap(bitmap)
+                        } else {
+                            bitmap?.recycle()
+                            if (generation == imageLoadGeneration && bitmap == null) {
+                                imageLoadUrl = null
+                            }
+                        }
+                    }
+                }
             }
+        } else {
+            imageLoadGeneration += 1
+            imageLoadTask?.cancel(true)
+            imageLoadTask = null
+            imageLoadUrl = null
+            activeImageView = null
+            loadedImage?.recycle()
+            loadedImage = null
+            loadedImageUrl = null
         }
 
         content.addView(heading("ترجمهٔ فارسی"))
@@ -237,16 +302,58 @@ class NewsDetailActivity : AppCompatActivity() {
         button.isEnabled = false
         button.text = "در حال ترجمه..."
         translator.translate(item.text) { translated, error ->
+            if (isFinishing || isDestroyed) return@translate
             if (translated != null) {
                 storage.saveTranslation(item.id, translated)
-                items = NewsOrdering.sort(storage.load(), appSettings.newestFirst)
-                position = items.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                // Update the in-memory article instead of re-reading and sorting the full JSON cache.
+                items = items.map { current ->
+                    if (current.id == item.id) current.copy(translatedText = translated) else current
+                }
                 render()
             } else {
                 button.isEnabled = true
                 button.text = "تلاش دوباره برای ترجمه"
                 Toast.makeText(this, error ?: "ترجمه انجام نشد.", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    /**
+     * Telegram thumbnails can be much larger than the visible article image.
+     * Bound the compressed response and decode only near the on-screen resolution.
+     */
+    private fun decodeNewsImage(imageUrl: String): Bitmap? {
+        val connection = URL(imageUrl).openConnection()
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 15_000
+        try {
+            val input = BufferedInputStream(connection.getInputStream(), 16 * 1024)
+            input.use { stream ->
+                // Image dimensions are stored near the beginning of common JPEG, PNG and WebP files.
+                stream.mark(MAX_IMAGE_HEADER_BYTES)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(stream, null, bounds)
+                stream.reset()
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+                val targetWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(160))
+                val targetHeight = dp(190)
+                var sampleSize = 1
+                while (
+                    bounds.outWidth / (sampleSize * 2) >= targetWidth &&
+                    bounds.outHeight / (sampleSize * 2) >= targetHeight
+                ) {
+                    sampleSize *= 2
+                }
+
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                return BitmapFactory.decodeStream(stream, null, options)
+            }
+        } finally {
+            (connection as? HttpURLConnection)?.disconnect()
         }
     }
 
@@ -364,8 +471,13 @@ class NewsDetailActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        imageLoadGeneration += 1
+        imageLoadTask?.cancel(true)
+        imageExecutor.shutdownNow()
+        loadedImage?.recycle()
+        loadedImage = null
+        activeImageView = null
         translator.close()
-        imageExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -375,5 +487,6 @@ class NewsDetailActivity : AppCompatActivity() {
         private const val MENU_COPY_SELECTED = 7101
         private const val MENU_TRANSLATE_SELECTED = 7102
         private const val MAX_SELECTED_TRANSLATION_CHARS = 1800
+        private const val MAX_IMAGE_HEADER_BYTES = 1024 * 1024
     }
 }
