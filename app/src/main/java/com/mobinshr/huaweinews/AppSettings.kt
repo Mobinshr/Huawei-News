@@ -40,6 +40,14 @@ class AppSettings(context: Context) {
                 .apply()
         }
 
+    var newsListLimit: Int
+        get() = preferences.getInt("news_list_limit", 30).takeIf { it in NEWS_LIST_LIMITS } ?: 30
+        set(value) {
+            preferences.edit()
+                .putInt("news_list_limit", value.takeIf { it in NEWS_LIST_LIMITS } ?: 30)
+                .apply()
+        }
+
     var newestFirst: Boolean
         get() = preferences.getBoolean("newest_first", true)
         set(value) = preferences.edit().putBoolean("newest_first", value).apply()
@@ -47,6 +55,10 @@ class AppSettings(context: Context) {
     var automaticTranslation: Boolean
         get() = preferences.getBoolean("automatic_translation", true)
         set(value) = preferences.edit().putBoolean("automatic_translation", value).apply()
+
+    var translationModelWifiOnly: Boolean
+        get() = preferences.getBoolean("translation_model_wifi_only", true)
+        set(value) = preferences.edit().putBoolean("translation_model_wifi_only", value).apply()
 
     var onlineTranslationFallback: Boolean
         get() = preferences.getBoolean("online_translation_fallback", false)
@@ -68,6 +80,10 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean("show_news_images", true)
         set(value) = preferences.edit().putBoolean("show_news_images", value).apply()
 
+    var imagesWifiOnly: Boolean
+        get() = preferences.getBoolean("images_wifi_only", false)
+        set(value) = preferences.edit().putBoolean("images_wifi_only", value).apply()
+
     var keepScreenOnWhileReading: Boolean
         get() = preferences.getBoolean("keep_screen_on_while_reading", false)
         set(value) = preferences.edit().putBoolean("keep_screen_on_while_reading", value).apply()
@@ -81,9 +97,10 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        val SYNC_INTERVALS = listOf(6, 12, 24)
-        val SAVED_NEWS_LIMITS = listOf(50, 100, 200)
-        val ARTICLE_FONT_SIZES = listOf(14, 16, 18, 20)
+        val SYNC_INTERVALS = SettingsPolicy.SYNC_INTERVALS
+        val SAVED_NEWS_LIMITS = SettingsPolicy.SAVED_NEWS_LIMITS
+        val NEWS_LIST_LIMITS = SettingsPolicy.NEWS_LIST_LIMITS
+        val ARTICLE_FONT_SIZES = SettingsPolicy.ARTICLE_FONT_SIZES
     }
 }
 
