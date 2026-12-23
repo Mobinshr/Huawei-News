@@ -2,11 +2,16 @@ package com.mobinshr.huaweinews
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -19,8 +24,9 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executors
+import androidx.appcompat.app.AppCompatActivity
 
-class NewsDetailActivity : Activity() {
+class NewsDetailActivity : AppCompatActivity() {
     private lateinit var items: List<NewsItem>
     private lateinit var storage: NewsStorage
     private lateinit var translator: TranslationEngine
@@ -30,6 +36,7 @@ class NewsDetailActivity : Activity() {
     private var position: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         storage = NewsStorage(this)
         translator = TranslationEngine(this)
@@ -68,14 +75,39 @@ class NewsDetailActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         val item = items[position]
+        UserLibrary(this).recordRead(item.id)
         val needsTranslation = item.translatedText.isNullOrBlank()
         val translateAutomatically = needsTranslation && appSettings.automaticTranslation
 
-        content.addView(Button(this).apply {
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(Button(this).apply {
             text = "بازگشت"
             isAllCaps = false
             setOnClickListener { finish() }
-        }, matchWidth())
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        actions.addView(Button(this).apply {
+            text = if (UserLibrary(this@NewsDetailActivity).isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
+            isAllCaps = false
+            setOnClickListener {
+                val added = UserLibrary(this@NewsDetailActivity).toggleFavorite(item.id)
+                text = if (added) "★ نشان‌شده" else "☆ نشان‌کردن"
+                Toast.makeText(
+                    this@NewsDetailActivity,
+                    if (added) "خبر به نشان‌شده‌ها اضافه شد." else "خبر از نشان‌شده‌ها حذف شد.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        actions.addView(Button(this).apply {
+            text = "اشتراک‌گذاری"
+            isAllCaps = false
+            setOnClickListener { shareCurrentNews(item) }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        content.addView(actions, matchWidth())
 
         content.addView(TextView(this).apply {
             text = "اخبار هواوی"
@@ -157,7 +189,7 @@ class NewsDetailActivity : Activity() {
 
         if (appSettings.showOriginalText) {
             content.addView(heading("متن اصلی انگلیسی"))
-            content.addView(bodyText(item.text))
+            content.addView(bodyText(item.text, allowSelectionTranslation = true))
         }
 
         content.addView(Button(this).apply {
@@ -225,13 +257,93 @@ class NewsDetailActivity : Activity() {
         setPadding(0, dp(20), 0, dp(8))
     }
 
-    private fun bodyText(text: String) = TextView(this).apply {
+    private fun bodyText(text: String, allowSelectionTranslation: Boolean = false) = TextView(this).apply {
         this.text = text
         textSize = appSettings.articleFontSizeSp.toFloat()
         setTextColor(getColor(R.color.text_primary))
         setLineSpacing(dp(5).toFloat(), 1f)
         setPadding(dp(16), dp(15), dp(16), dp(15))
         background = getDrawable(R.drawable.empty_panel)
+        if (allowSelectionTranslation) {
+            textIsSelectable = true
+            setCustomSelectionActionModeCallback(object : ActionMode.Callback {
+                override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    menu.add(0, MENU_COPY_SELECTED, 0, "کپی متن")
+                    menu.add(0, MENU_TRANSLATE_SELECTED, 1, "ترجمهٔ متن انتخاب‌شده")
+                    return true
+                }
+
+                override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+
+                override fun onActionItemClicked(mode: ActionMode, menuItem: MenuItem): Boolean {
+                    val start = selectionStart.coerceAtLeast(0)
+                    val end = selectionEnd.coerceAtLeast(0)
+                    val selected = text.toString().substring(
+                        minOf(start, end).coerceAtMost(text.length),
+                        maxOf(start, end).coerceAtMost(text.length)
+                    ).trim()
+                    mode.finish()
+                    if (selected.isBlank()) return true
+                    when (menuItem.itemId) {
+                        MENU_COPY_SELECTED -> {
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Huawei News", selected))
+                            Toast.makeText(this@NewsDetailActivity, "متن کپی شد.", Toast.LENGTH_SHORT).show()
+                        }
+                        MENU_TRANSLATE_SELECTED -> translateSelectedText(selected)
+                    }
+                    return true
+                }
+
+                override fun onDestroyActionMode(mode: ActionMode) = Unit
+            })
+        }
+    }
+
+    private fun shareCurrentNews(item: NewsItem) {
+        val shareText = buildString {
+            append(item.text)
+            if (!item.translatedText.isNullOrBlank()) {
+                append("\\n\\nترجمهٔ فارسی:\\n")
+                append(item.translatedText)
+            }
+            append("\\n\\n")
+            append(item.postUrl)
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "خبر هواوی")
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        startActivity(Intent.createChooser(intent, "اشتراک‌گذاری خبر"))
+    }
+
+    private fun translateSelectedText(selected: String) {
+        val text = selected.trim().take(MAX_SELECTED_TRANSLATION_CHARS)
+        if (text.isBlank()) return
+        val progress = android.app.ProgressDialog(this).apply {
+            setMessage("در حال ترجمهٔ متن انتخاب‌شده...")
+            setCancelable(false)
+            show()
+        }
+        translator.translate(text) { translated, error ->
+            progress.dismiss()
+            if (isFinishing || isDestroyed) return@translate
+            if (translated.isNullOrBlank()) {
+                Toast.makeText(this, error ?: "ترجمهٔ متن انتخاب‌شده انجام نشد.", Toast.LENGTH_LONG).show()
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("ترجمهٔ متن انتخاب‌شده")
+                    .setMessage(translated)
+                    .setNegativeButton("بستن", null)
+                    .setPositiveButton("کپی ترجمه") { _, _ ->
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("ترجمهٔ Huawei News", translated))
+                        Toast.makeText(this, "ترجمه کپی شد.", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+        }
     }
 
     private fun formatDate(value: String): String {
@@ -259,5 +371,8 @@ class NewsDetailActivity : Activity() {
     companion object {
         const val EXTRA_POSITION = "news_position"
         const val EXTRA_NEWS_ID = "news_id"
+        private const val MENU_COPY_SELECTED = 7101
+        private const val MENU_TRANSLATE_SELECTED = 7102
+        private const val MAX_SELECTED_TRANSLATION_CHARS = 1800
     }
 }
