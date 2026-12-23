@@ -70,7 +70,7 @@ class SettingsActivity : Activity() {
         toolbar.addView(makeButton("بازگشت") { finish() }, LinearLayout.LayoutParams(dp(104), dp(46)))
         page.addView(toolbar)
 
-        val newsSection = section(page, "دریافت خبرها", "نحوهٔ تازه‌سازی و دریافت خودکار خبرها را مدیریت کن.")
+        val newsSection = section(page, "دریافت خبرها", "نحوهٔ تازه‌سازی، مرتب‌سازی و نگهداری خبرها را مدیریت کن.")
         addSwitchRow(
             newsSection,
             "تازه‌سازی هنگام باز شدن برنامه",
@@ -81,7 +81,7 @@ class SettingsActivity : Activity() {
         addSwitchRow(
             newsSection,
             "همگام‌سازی خودکار پس‌زمینه",
-            "حتی وقتی برنامه باز نیست، خبرها تازه شوند؛ محدودیت باتری EMUI ممکن است زمان اجرا را عقب بیندازد.",
+            "حتی وقتی برنامه باز نیست خبرها تازه شوند؛ محدودیت باتری EMUI ممکن است زمان اجرا را عقب بیندازد.",
             appSettings.automaticSync
         ) {
             appSettings.automaticSync = it
@@ -99,32 +99,48 @@ class SettingsActivity : Activity() {
             textSize = 13f
             setTextColor(getColor(R.color.text_secondary))
         })
-        val intervals = AppSettings.SYNC_INTERVALS
-        val spinner = Spinner(this)
-        val adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            intervals.map { "تقریباً هر " + it + " ساعت" }
-        ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        spinner.adapter = adapter
-        spinner.setSelection(intervals.indexOf(appSettings.syncIntervalHours).coerceAtLeast(0))
-        var firstSelection = true
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (firstSelection) {
-                    firstSelection = false
-                    return
-                }
-                appSettings.syncIntervalHours = intervals[position]
-                NewsSyncScheduler.apply(this@SettingsActivity)
-            }
+        addChoiceSpinner(
+            intervalContainer,
+            AppSettings.SYNC_INTERVALS.map { "تقریباً هر $it ساعت" },
+            AppSettings.SYNC_INTERVALS.indexOf(appSettings.syncIntervalHours).coerceAtLeast(0)
+        ) { position ->
+            appSettings.syncIntervalHours = AppSettings.SYNC_INTERVALS[position]
+            NewsSyncScheduler.apply(this)
         }
-        intervalContainer.addView(spinner, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-        ))
+        addSwitchRow(
+            intervalContainer,
+            "فقط شبکهٔ بدون هزینه (مثل Wi-Fi)",
+            "برای جلوگیری از مصرف اینترنت سیم‌کارت؛ اجرای همگام‌سازی به اتصال شبکهٔ نامحدود وابسته می‌شود.",
+            appSettings.syncOnUnmeteredNetwork
+        ) {
+            appSettings.syncOnUnmeteredNetwork = it
+            NewsSyncScheduler.apply(this)
+        }
         newsSection.addView(intervalContainer)
         intervalContainer.visibility = if (appSettings.automaticSync) View.VISIBLE else View.GONE
+
+        addChoiceRow(
+            newsSection,
+            "حداکثر خبرهای نگهداری‌شده",
+            "با رسیدن به این حد، خبرهای قدیمی‌تر از حافظهٔ محلی حذف می‌شوند.",
+            AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
+            AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
+        ) { position ->
+            appSettings.maxSavedNews = AppSettings.SAVED_NEWS_LIMITS[position]
+            val count = NewsStorage(this).enforceLimit()
+            Toast.makeText(this, "$count خبر در حافظه نگهداری می‌شود.", Toast.LENGTH_SHORT).show()
+        }
+
+        addChoiceRow(
+            newsSection,
+            "ترتیب نمایش خبرها",
+            "این ترتیب در فهرست اصلی و جابه‌جایی بین خبرها یکسان اعمال می‌شود.",
+            listOf("جدیدترین اول", "قدیمی‌ترین اول"),
+            if (appSettings.newestFirst) 0 else 1
+        ) { position ->
+            appSettings.newestFirst = position == 0
+            Toast.makeText(this, "ترتیب نمایش ذخیره شد.", Toast.LENGTH_SHORT).show()
+        }
 
         addActionButton(newsSection, "تازه‌سازی خبرها اکنون") { refreshNews(it) }
 
@@ -142,6 +158,37 @@ class SettingsActivity : Activity() {
             "فقط با روشن‌کردن این گزینه، متن خبر به سرویس MyMemory فرستاده می‌شود؛ این گزینه به‌طور پیش‌فرض خاموش است.",
             appSettings.onlineTranslationFallback
         ) { appSettings.onlineTranslationFallback = it }
+
+        val readingSection = section(page, "مطالعه و نمایش", "ظاهر صفحهٔ جزئیات خبر را مطابق سلیقه‌ات تنظیم کن.")
+        addChoiceRow(
+            readingSection,
+            "اندازهٔ متن خبر",
+            "اندازهٔ متن عنوان و بدنهٔ خبر تغییر می‌کند.",
+            AppSettings.ARTICLE_FONT_SIZES.map { "$it sp" },
+            AppSettings.ARTICLE_FONT_SIZES.indexOf(appSettings.articleFontSizeSp).coerceAtLeast(0)
+        ) { position ->
+            appSettings.articleFontSizeSp = AppSettings.ARTICLE_FONT_SIZES[position]
+        }
+        addSwitchRow(
+            readingSection,
+            "نمایش متن اصلی انگلیسی",
+            "متن اصلی را زیر ترجمهٔ فارسی نشان بده.",
+            appSettings.showOriginalText
+        ) { appSettings.showOriginalText = it }
+
+        addSwitchRow(
+            readingSection,
+            "نمایش تصاویر خبر",
+            "با خاموش‌کردن این گزینه، تصاویر داخل صفحهٔ خبر بارگیری نمی‌شوند و مصرف داده کمتر می‌شود.",
+            appSettings.showNewsImages
+        ) { appSettings.showNewsImages = it }
+
+        addSwitchRow(
+            readingSection,
+            "روشن ماندن صفحه هنگام مطالعه",
+            "تا وقتی صفحهٔ خبر باز است، نمایشگر به‌خاطر زمان خاموشی خودکار خاموش نمی‌شود.",
+            appSettings.keepScreenOnWhileReading
+        ) { appSettings.keepScreenOnWhileReading = it }
 
         val updateSection = section(
             page,
@@ -166,12 +213,17 @@ class SettingsActivity : Activity() {
         })
         addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
 
+        val storage = NewsStorage(this)
         val storageSection = section(
             page,
             "حافظهٔ برنامه",
-            NewsStorage(this).load().size.toString() + " خبر به‌صورت محلی نگهداری می‌شود."
+            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews + " خبر به‌صورت محلی نگهداری می‌شود."
         )
+        addActionButton(storageSection, "پاک کردن ترجمه‌های ذخیره‌شده") { confirmClearTranslations() }
         addActionButton(storageSection, "پاک کردن خبرهای ذخیره‌شده") { confirmClearNews() }
+
+        val maintenanceSection = section(page, "مدیریت تنظیمات", "تنظیمات را به حالت اولیه برگردان؛ خبرهای ذخیره‌شده پاک نمی‌شوند.")
+        addActionButton(maintenanceSection, "بازنشانی همهٔ تنظیمات") { confirmResetSettings() }
 
         val aboutSection = section(
             page,
@@ -184,6 +236,66 @@ class SettingsActivity : Activity() {
             setTextColor(getColor(R.color.text_secondary))
             setLineSpacing(dp(3).toFloat(), 1f)
         })
+    }
+
+    private fun addChoiceRow(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String,
+        options: List<String>,
+        selectedIndex: Int,
+        onSelected: (Int) -> Unit
+    ) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        container.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.text_primary))
+        })
+        container.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 11f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(3), 0, dp(2))
+        })
+        addChoiceSpinner(container, options, selectedIndex, onSelected)
+        parent.addView(container)
+        parent.addView(View(this).apply {
+            setBackgroundColor(getColor(R.color.outline))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
+    }
+
+    private fun addChoiceSpinner(
+        parent: LinearLayout,
+        options: List<String>,
+        selectedIndex: Int,
+        onSelected: (Int) -> Unit
+    ) {
+        val spinner = Spinner(this)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, options).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        spinner.adapter = adapter
+        spinner.setSelection(selectedIndex.coerceIn(options.indices))
+        var firstSelection = true
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (firstSelection) {
+                    firstSelection = false
+                    return
+                }
+                onSelected(position)
+            }
+        }
+        parent.addView(spinner, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+        ))
     }
 
     private fun section(parent: LinearLayout, title: String, subtitle: String): LinearLayout {
@@ -355,7 +467,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == REQUEST_INSTALL_APK) {
-            File(cacheDir, "updates/${UpdateManager.APK_ASSET_NAME}").delete()
+            File(cacheDir, "updates/" + UpdateManager.APK_ASSET_NAME).delete()
             val message = if (resultCode == Activity.RESULT_OK) {
                 "به‌روزرسانی با موفقیت نصب شد."
             } else {
@@ -417,6 +529,19 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun confirmClearTranslations() {
+        AlertDialog.Builder(this)
+            .setTitle("پاک کردن ترجمه‌ها")
+            .setMessage("فقط ترجمه‌های فارسی ذخیره‌شده پاک شوند؛ خود خبرها باقی می‌مانند. با بازکردن خبر ممکن است ترجمه دوباره انجام شود.")
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("پاک کن") { _, _ ->
+                NewsStorage(this).clearTranslations()
+                Toast.makeText(this, "ترجمه‌های ذخیره‌شده پاک شدند.", Toast.LENGTH_SHORT).show()
+                recreate()
+            }
+            .show()
+    }
+
     private fun confirmClearNews() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن خبرها")
@@ -425,6 +550,20 @@ class SettingsActivity : Activity() {
             .setPositiveButton("پاک کن") { _, _ ->
                 NewsStorage(this).clear()
                 Toast.makeText(this, "خبرهای ذخیره‌شده پاک شدند.", Toast.LENGTH_SHORT).show()
+                recreate()
+            }
+            .show()
+    }
+
+    private fun confirmResetSettings() {
+        AlertDialog.Builder(this)
+            .setTitle("بازنشانی تنظیمات")
+            .setMessage("همهٔ گزینه‌ها به حالت اولیه برگردند؟ خبرهای ذخیره‌شده حذف نمی‌شوند.")
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("بازنشانی") { _, _ ->
+                appSettings.resetToDefaults()
+                NewsSyncScheduler.apply(this)
+                Toast.makeText(this, "تنظیمات به حالت اولیه برگشتند.", Toast.LENGTH_SHORT).show()
                 recreate()
             }
             .show()
