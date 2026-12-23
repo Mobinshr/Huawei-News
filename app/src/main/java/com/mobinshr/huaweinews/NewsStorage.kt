@@ -22,6 +22,12 @@ class NewsStorage(context: Context) {
     }
 
     @Synchronized
+    fun storedDataSizeBytes(): Long {
+        val raw = preferences.getString(KEY_ITEMS, "[]") ?: "[]"
+        return raw.toByteArray(Charsets.UTF_8).size.toLong()
+    }
+
+    @Synchronized
     fun mergeLatest(latest: List<NewsItem>): List<NewsItem> {
         val previousItems = load()
         val previousById = previousItems.associateBy { it.id }
