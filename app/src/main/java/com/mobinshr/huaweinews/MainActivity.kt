@@ -14,25 +14,18 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import java.io.File
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var repository: NewsRepository
-    private lateinit var storage: NewsStorage
     private lateinit var updateManager: UpdateManager
     private lateinit var newsContainer: LinearLayout
     private lateinit var emptyPanel: View
-    private lateinit var refreshButton: Button
     private var pendingUpdate: UpdateInfo? = null
     private var progressDialog: AlertDialog? = null
+    private var refreshInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,56 +35,51 @@ class MainActivity : Activity() {
         window.navigationBarColor = getColor(R.color.navy_950)
 
         repository = NewsRepository(this)
-        storage = NewsStorage(this)
         updateManager = UpdateManager(this)
         newsContainer = findViewById(R.id.newsContainer)
         emptyPanel = findViewById(R.id.emptyPanel)
-        refreshButton = findViewById(R.id.buttonRefresh)
 
-        findViewById<Button>(R.id.buttonOpenChannel).setOnClickListener { openChannel() }
-        refreshButton.setOnClickListener { refreshNews(showResult = true) }
-        findViewById<Button>(R.id.buttonCheckUpdates).setOnClickListener { checkForUpdates(showNoUpdate = true) }
+        findViewById<Button>(R.id.buttonSettings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         renderNews(repository.cached())
-        schedulePeriodicSync()
-        refreshNews(showResult = false)
-        checkForUpdates(showNoUpdate = false)
+        NewsSyncScheduler.apply(this)
+
+        val appSettings = AppSettings(this)
+        if (appSettings.refreshOnOpen) refreshNews()
+        if (appSettings.automaticUpdateCheck) checkForUpdates()
     }
 
-    private fun schedulePeriodicSync() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-        val request = PeriodicWorkRequestBuilder<NewsSyncWorker>(6, TimeUnit.HOURS)
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "huawei-news-periodic-sync",
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+    override fun onResume() {
+        super.onResume()
+        if (::repository.isInitialized) {
+            renderNews(repository.cached())
+            NewsSyncScheduler.apply(this)
+        }
     }
 
-    private fun refreshNews(showResult: Boolean) {
-        refreshButton.isEnabled = false
-        refreshButton.text = "در حال دریافت..."
+    private fun refreshNews() {
+        if (refreshInProgress) return
+        refreshInProgress = true
         io.execute {
             try {
                 val items = repository.refresh()
                 runOnUiThread {
+                    refreshInProgress = false
                     renderNews(items)
-                    refreshButton.isEnabled = true
-                    refreshButton.text = getString(R.string.refresh)
-                    if (showResult) Toast.makeText(this, "خبرها به‌روزرسانی شدند.", Toast.LENGTH_SHORT).show()
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    refreshButton.isEnabled = true
-                    refreshButton.text = getString(R.string.refresh)
-                    if (showResult || repository.cached().isEmpty()) {
-                        Toast.makeText(this, "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن.", Toast.LENGTH_LONG).show()
-                    }
+                    refreshInProgress = false
                     renderNews(repository.cached())
+                    if (repository.cached().isEmpty()) {
+                        Toast.makeText(
+                            this,
+                            "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }
@@ -140,24 +128,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun checkForUpdates(showNoUpdate: Boolean) {
-        val button = findViewById<Button>(R.id.buttonCheckUpdates)
-        button.isEnabled = false
-        updateManager.checkForUpdate { update, error ->
-            button.isEnabled = true
-            when {
-                update != null -> showUpdateDialog(update)
-                showNoUpdate && error != null -> Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                showNoUpdate -> Toast.makeText(this, "برنامه به‌روز است.", Toast.LENGTH_SHORT).show()
-            }
+    private fun checkForUpdates() {
+        updateManager.checkForUpdate { update, _ ->
+            if (update != null && !isFinishing) showUpdateDialog(update)
         }
     }
 
     private fun showUpdateDialog(update: UpdateInfo) {
         val notes = update.releaseNotes.takeIf { it.isNotBlank() } ?: "بهبود عملکرد و رفع اشکال‌ها"
         AlertDialog.Builder(this)
-            .setTitle("نسخهٔ جدید ${update.version} آماده است")
-            .setMessage("$notes\n\nبرای نصب، تأیید نهایی را در پنجرهٔ نصب اندروید انجام بده.")
+            .setTitle("نسخهٔ جدید " + update.version + " آماده است")
+            .setMessage(notes + "\n\nبرای نصب، تأیید نهایی را در پنجرهٔ نصب اندروید انجام بده.")
             .setNegativeButton("بعداً", null)
             .setPositiveButton("دانلود و نصب") { _, _ -> requestInstallPermissionOrDownload(update) }
             .show()
@@ -196,7 +177,7 @@ class MainActivity : Activity() {
             isIndeterminate = true
         }
         progressDialog = AlertDialog.Builder(this)
-            .setTitle("دریافت نسخهٔ ${update.version}")
+            .setTitle("دریافت نسخهٔ " + update.version)
             .setView(progress)
             .setCancelable(false)
             .create()
@@ -230,14 +211,6 @@ class MainActivity : Activity() {
             startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun openChannel() {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NewsSource.CHANNEL_URL)))
-        }.onFailure {
-            Toast.makeText(this, R.string.no_browser_found, Toast.LENGTH_SHORT).show()
         }
     }
 

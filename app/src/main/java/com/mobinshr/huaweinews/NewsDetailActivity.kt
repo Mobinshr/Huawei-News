@@ -23,6 +23,7 @@ class NewsDetailActivity : Activity() {
     private lateinit var items: List<NewsItem>
     private lateinit var storage: NewsStorage
     private lateinit var translator: TranslationEngine
+    private lateinit var appSettings: AppSettings
     private lateinit var content: LinearLayout
     private val imageExecutor = Executors.newSingleThreadExecutor()
     private var position: Int = 0
@@ -31,6 +32,7 @@ class NewsDetailActivity : Activity() {
         super.onCreate(savedInstanceState)
         storage = NewsStorage(this)
         translator = TranslationEngine(this)
+        appSettings = AppSettings(this)
         items = storage.load()
         position = intent.getIntExtra(EXTRA_POSITION, 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
         if (items.isEmpty()) {
@@ -56,6 +58,7 @@ class NewsDetailActivity : Activity() {
         content.removeAllViews()
         val item = items[position]
         val needsTranslation = item.translatedText.isNullOrBlank()
+        val translateAutomatically = needsTranslation && appSettings.automaticTranslation
 
         content.addView(Button(this).apply {
             text = "بازگشت"
@@ -105,23 +108,31 @@ class NewsDetailActivity : Activity() {
 
         content.addView(heading("ترجمهٔ فارسی"))
         content.addView(bodyText(
-            item.translatedText ?: "ترجمهٔ این خبر در حال آماده‌سازی است…"
+            item.translatedText ?: if (translateAutomatically) {
+                "ترجمهٔ این خبر در حال آماده‌سازی است…"
+            } else {
+                "برای ترجمهٔ این خبر، دکمهٔ زیر را بزن."
+            }
         ))
         content.addView(TextView(this).apply {
-            text = "ترجمه ابتدا روی دستگاه انجام می‌شود؛ اگر مدل آفلاین در دسترس نباشد، متن برای سرویس ترجمهٔ آنلاین ارسال می‌شود."
+            text = "ترجمه ابتدا روی دستگاه انجام می‌شود؛ در صورت فعال بودن، متن برای ترجمهٔ آنلاین ارسال می‌شود."
             textSize = 11f
             setTextColor(getColor(R.color.text_hint))
             setPadding(0, dp(6), 0, dp(4))
         })
 
         val translateButton = Button(this).apply {
-            text = if (needsTranslation) "در حال ترجمه..." else "ترجمهٔ دوباره"
+            text = when {
+                translateAutomatically -> "در حال ترجمه..."
+                needsTranslation -> "ترجمهٔ خبر"
+                else -> "ترجمهٔ دوباره"
+            }
             isAllCaps = false
             setOnClickListener { translateCurrent(this) }
-            isEnabled = !needsTranslation
+            isEnabled = !translateAutomatically
         }
         content.addView(translateButton, matchWidth())
-        if (needsTranslation) translateCurrent(translateButton)
+        if (translateAutomatically) translateCurrent(translateButton)
 
         content.addView(heading("متن اصلی انگلیسی"))
         content.addView(bodyText(item.text))

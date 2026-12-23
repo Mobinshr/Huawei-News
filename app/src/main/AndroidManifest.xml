@@ -13,6 +13,10 @@
         android:usesCleartextTraffic="false">
 
         <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".NewsDetailActivity"
             android:exported="false" />
 

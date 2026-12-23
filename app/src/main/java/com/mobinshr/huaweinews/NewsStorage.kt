@@ -56,6 +56,11 @@ class NewsStorage(context: Context) {
         })
     }
 
+    @Synchronized
+    fun clear() {
+        preferences.edit().remove(KEY_ITEMS).apply()
+    }
+
     companion object {
         private const val KEY_ITEMS = "items"
         private const val MAX_ITEMS = 100

@@ -18,9 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Tries on-device ML Kit first. If the language model cannot be downloaded
- * on a device without Google services, it falls back to MyMemory's limited
- * public endpoint. The app never embeds an API key.
+ * Tries on-device ML Kit first. The online fallback can be disabled in settings.
  */
 class TranslationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -34,6 +32,11 @@ class TranslationEngine(context: Context) {
                 val translated = if (!localResult.isNullOrBlank()) {
                     localResult
                 } else {
+                    if (!AppSettings(appContext).onlineTranslationFallback) {
+                        throw IllegalStateException(
+                            "مدل ترجمهٔ آفلاین در دسترس نیست و ترجمهٔ آنلاین هم در تنظیمات غیرفعال است."
+                        )
+                    }
                     translateOnlineFallback(text)
                 }
                 mainHandler.post { callback(translated, null) }
