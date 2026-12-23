@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -99,7 +101,13 @@ class NewsDetailActivity : Activity() {
             setPadding(0, 0, 0, dp(18))
         })
 
-        if (appSettings.showNewsImages && !item.imageUrl.isNullOrBlank()) {
+        val unmeteredNetwork = isUnmeteredNetwork()
+        val shouldLoadImage = SettingsPolicy.shouldLoadImages(
+            showImages = appSettings.showNewsImages,
+            wifiOnly = appSettings.imagesWifiOnly,
+            wifiConnected = unmeteredNetwork
+        )
+        if (shouldLoadImage && !item.imageUrl.isNullOrBlank()) {
             val image = ImageView(this).apply {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -115,6 +123,18 @@ class NewsDetailActivity : Activity() {
                 }.getOrNull()
                 if (bitmap != null && !isFinishing) runOnUiThread { image.setImageBitmap(bitmap) }
             }
+        } else if (
+            appSettings.showNewsImages &&
+            appSettings.imagesWifiOnly &&
+            !unmeteredNetwork &&
+            !item.imageUrl.isNullOrBlank()
+        ) {
+            content.addView(TextView(this).apply {
+                text = "برای کاهش مصرف اینترنت، تصویر این خبر فقط روی شبکهٔ بدون هزینه (معمولاً Wi-Fi) بارگیری می‌شود."
+                textSize = 12f
+                setTextColor(getColor(R.color.text_hint))
+                setPadding(0, 0, 0, dp(12))
+            })
         }
 
         content.addView(heading("ترجمهٔ فارسی"))
@@ -187,6 +207,13 @@ class NewsDetailActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         content.addView(navigation, matchWidth())
+    }
+
+    private fun isUnmeteredNetwork(): Boolean {
+        val connectivityManager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private fun translateCurrent(button: Button) {
