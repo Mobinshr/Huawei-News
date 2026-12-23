@@ -3,11 +3,12 @@ package com.mobinshr.huaweinews
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslatorOptions
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
@@ -38,14 +39,16 @@ class TranslationEngine(context: Context) {
                     }
                     throw IllegalArgumentException(message)
                 }
-                val localResult = runCatching { translateOnDevice(text) }.getOrNull()
+                val localResult = runCatching {
+                    if (isPersianTranslationModelDownloaded()) translateOnDevice(text) else null
+                }.getOrNull()
                 val translated = if (!localResult.isNullOrBlank()) {
                     localResult
                 } else {
                     val settings = AppSettings(appContext)
                     if (!settings.onlineTranslationFallback) {
                         throw IllegalStateException(
-                            "مدل ترجمهٔ آفلاین در دسترس نیست و ترجمهٔ آنلاین هم در تنظیمات غیرفعال است."
+                            "مدل ترجمهٔ آفلاین دانلود نشده است. از تنظیمات، بخش ترجمه، مدل فارسی را دانلود کن؛ یا ترجمهٔ آنلاین جایگزین را فعال کن."
                         )
                     }
                     val unmetered = NetworkPolicy.isCurrentNetworkUnmetered(appContext)
@@ -94,6 +97,25 @@ class TranslationEngine(context: Context) {
         }
     }
 
+    private fun isPersianTranslationModelDownloaded(): Boolean {
+        val model = TranslateRemoteModel.Builder(TranslateLanguage.PERSIAN).build()
+        val downloaded = AtomicReference(false)
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+
+        RemoteModelManager.getInstance()
+            .isModelDownloaded(model)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) downloaded.set(task.result == true)
+                else failure.set(task.exception)
+                completed.countDown()
+            }
+
+        if (!completed.await(20, TimeUnit.SECONDS)) return false
+        failure.get()?.let { throw it }
+        return downloaded.get()
+    }
+
     private fun translateOnDevice(text: String): String? {
         val options = TranslatorOptions.Builder()
             .setSourceLanguage(TranslateLanguage.ENGLISH)
@@ -105,22 +127,14 @@ class TranslationEngine(context: Context) {
         val completed = CountDownLatch(1)
 
         try {
-            translator.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
-                .addOnCompleteListener { downloadTask ->
-                    if (!downloadTask.isSuccessful) {
-                        failure.set(downloadTask.exception)
-                        completed.countDown()
-                    } else {
-                        translator.translate(text).addOnCompleteListener { translateTask ->
-                            if (translateTask.isSuccessful) {
-                                result.set(translateTask.result)
-                            } else {
-                                failure.set(translateTask.exception)
-                            }
-                            completed.countDown()
-                        }
-                    }
+            translator.translate(text).addOnCompleteListener { translateTask ->
+                if (translateTask.isSuccessful) {
+                    result.set(translateTask.result)
+                } else {
+                    failure.set(translateTask.exception)
                 }
+                completed.countDown()
+            }
 
             if (!completed.await(90, TimeUnit.SECONDS)) {
                 throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")

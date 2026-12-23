@@ -22,6 +22,10 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -32,6 +36,11 @@ class SettingsActivity : Activity() {
     private lateinit var intervalContainer: LinearLayout
     private var pendingUpdate: UpdateInfo? = null
     private var progressDialog: AlertDialog? = null
+    private lateinit var translationModelStatusText: TextView
+    private lateinit var translationModelProgress: ProgressBar
+    private lateinit var downloadTranslationModelButton: Button
+    private lateinit var deleteTranslationModelButton: Button
+    private var translationModelBusy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -146,7 +155,7 @@ class SettingsActivity : Activity() {
         val translationSection = section(
             page,
             "ترجمه",
-            "ترجمه ابتدا روی دستگاه انجام می‌شود؛ دانلود اولیهٔ مدل ترجمه فقط از طریق Wi-Fi انجام می‌شود."
+            "مدل ترجمهٔ آفلاین داخل APK نیست؛ در صورت نیاز آن را جداگانه و با Wi-Fi دانلود کن. حجم مدل حدود ۳۰ مگابایت است."
         )
         addSwitchRow(
             translationSection,
@@ -154,6 +163,33 @@ class SettingsActivity : Activity() {
             "اگر خاموش باشد، ترجمه فقط با زدن دکمهٔ ترجمه انجام می‌شود.",
             appSettings.automaticTranslation
         ) { appSettings.automaticTranslation = it }
+
+        translationModelStatusText = TextView(this).apply {
+            text = "در حال بررسی وضعیت مدل ترجمه..."
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        translationSection.addView(translationModelStatusText)
+
+        translationModelProgress = ProgressBar(this).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+        }
+        translationSection.addView(translationModelProgress, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(4)
+        ).apply { topMargin = dp(4); bottomMargin = dp(4) })
+
+        downloadTranslationModelButton = addActionButton(
+            translationSection,
+            "دانلود مدل فارسی آفلاین (حدود ۳۰ مگابایت)"
+        ) { downloadTranslationModel(it) }
+        deleteTranslationModelButton = addActionButton(
+            translationSection,
+            "حذف مدل دانلودشده"
+        ) { confirmDeleteTranslationModel() }
+        deleteTranslationModelButton.visibility = View.GONE
+        refreshTranslationModelStatus()
 
         val onlineTranslationNetworkContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -288,6 +324,123 @@ class SettingsActivity : Activity() {
             setTextColor(getColor(R.color.text_secondary))
             setLineSpacing(dp(3).toFloat(), 1f)
         })
+    }
+
+    private fun persianTranslationModel(): TranslateRemoteModel =
+        TranslateRemoteModel.Builder(TranslateLanguage.PERSIAN).build()
+
+    private fun refreshTranslationModelStatus() {
+        if (!::translationModelStatusText.isInitialized || translationModelBusy) return
+
+        translationModelStatusText.text = "در حال بررسی وضعیت مدل..."
+        downloadTranslationModelButton.isEnabled = false
+        deleteTranslationModelButton.isEnabled = false
+
+        RemoteModelManager.getInstance()
+            .isModelDownloaded(persianTranslationModel())
+            .addOnSuccessListener { downloaded ->
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
+                translationModelStatusText.text = if (downloaded) {
+                    "مدل فارسی ترجمه آماده است؛ ترجمه بدون اینترنت کار می‌کند."
+                } else {
+                    "مدل هنوز دانلود نشده است؛ ترجمهٔ آفلاین تا دریافت مدل در دسترس نیست."
+                }
+                downloadTranslationModelButton.isEnabled = !downloaded
+                deleteTranslationModelButton.isEnabled = downloaded
+                deleteTranslationModelButton.visibility = if (downloaded) View.VISIBLE else View.GONE
+            }
+            .addOnFailureListener { error ->
+                if (isFinishing || isDestroyed) return@addOnFailureListener
+                translationModelStatusText.text =
+                    "بررسی مدل ممکن نشد: ${error.message ?: "خطای نامشخص"}"
+                downloadTranslationModelButton.isEnabled = true
+                deleteTranslationModelButton.isEnabled = false
+                deleteTranslationModelButton.visibility = View.GONE
+            }
+    }
+
+    private fun downloadTranslationModel(button: Button) {
+        if (translationModelBusy) return
+
+        translationModelBusy = true
+        button.isEnabled = false
+        deleteTranslationModelButton.isEnabled = false
+        translationModelProgress.visibility = View.VISIBLE
+        translationModelStatusText.text =
+            "در حال دریافت مدل فارسی؛ دانلود فقط از طریق Wi-Fi انجام می‌شود. لطفاً برنامه را نبند."
+
+        RemoteModelManager.getInstance()
+            .download(
+                persianTranslationModel(),
+                DownloadConditions.Builder().requireWifi().build()
+            )
+            .addOnSuccessListener {
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
+                translationModelBusy = false
+                translationModelProgress.visibility = View.GONE
+                button.text = "دانلود مدل فارسی آفلاین (حدود ۳۰ مگابایت)"
+                Toast.makeText(this, "مدل ترجمهٔ آفلاین با موفقیت دانلود شد.", Toast.LENGTH_LONG).show()
+                refreshTranslationModelStatus()
+            }
+            .addOnFailureListener { error ->
+                if (isFinishing || isDestroyed) return@addOnFailureListener
+                translationModelBusy = false
+                translationModelProgress.visibility = View.GONE
+                button.isEnabled = true
+                button.text = "تلاش دوباره برای دانلود مدل فارسی"
+                translationModelStatusText.text =
+                    "دانلود انجام نشد؛ اتصال Wi-Fi و فضای خالی دستگاه را بررسی کن."
+                Toast.makeText(
+                    this,
+                    error.message ?: "دانلود مدل ترجمه ناموفق بود.",
+                    Toast.LENGTH_LONG
+                ).show()
+                refreshTranslationModelStatus()
+            }
+    }
+
+    private fun confirmDeleteTranslationModel() {
+        AlertDialog.Builder(this)
+            .setTitle("حذف مدل ترجمهٔ آفلاین")
+            .setMessage(
+                "مدل فارسی حدود ۳۰ مگابایت از حافظهٔ برنامه حذف می‌شود. " +
+                    "برای ترجمهٔ آفلاین باید بعداً دوباره آن را دانلود کنی."
+            )
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("حذف مدل") { _, _ -> deleteTranslationModel() }
+            .show()
+    }
+
+    private fun deleteTranslationModel() {
+        if (translationModelBusy) return
+
+        translationModelBusy = true
+        downloadTranslationModelButton.isEnabled = false
+        deleteTranslationModelButton.isEnabled = false
+        translationModelProgress.visibility = View.VISIBLE
+        translationModelStatusText.text = "در حال حذف مدل ترجمه..."
+
+        RemoteModelManager.getInstance()
+            .deleteDownloadedModel(persianTranslationModel())
+            .addOnSuccessListener {
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
+                translationModelBusy = false
+                translationModelProgress.visibility = View.GONE
+                Toast.makeText(this, "مدل ترجمه از حافظه حذف شد.", Toast.LENGTH_SHORT).show()
+                refreshTranslationModelStatus()
+            }
+            .addOnFailureListener { error ->
+                if (isFinishing || isDestroyed) return@addOnFailureListener
+                translationModelBusy = false
+                translationModelProgress.visibility = View.GONE
+                translationModelStatusText.text = "حذف مدل ناموفق بود: ${error.message ?: "خطای نامشخص"}"
+                Toast.makeText(
+                    this,
+                    error.message ?: "حذف مدل ترجمه انجام نشد.",
+                    Toast.LENGTH_LONG
+                ).show()
+                refreshTranslationModelStatus()
+            }
     }
 
     private fun setOnlineTranslationFallback(enabled: Boolean, networkOptions: View) {
@@ -461,12 +614,13 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
     }
 
-    private fun addActionButton(parent: LinearLayout, title: String, action: (Button) -> Unit) {
+    private fun addActionButton(parent: LinearLayout, title: String, action: (Button) -> Unit): Button {
         val button = makeButton(title) { }
         button.setOnClickListener { action(button) }
         parent.addView(button, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
         ).apply { topMargin = dp(8) })
+        return button
     }
 
     private fun makeButton(title: String, action: () -> Unit): Button {
