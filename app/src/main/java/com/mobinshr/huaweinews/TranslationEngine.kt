@@ -93,7 +93,11 @@ class TranslationEngine(context: Context) {
         val completed = CountDownLatch(1)
 
         try {
-            translator.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
+            val settings = AppSettings(appContext)
+            val downloadConditions = DownloadConditions.Builder().apply {
+                if (settings.translationModelWifiOnly) requireWifi()
+            }.build()
+            translator.downloadModelIfNeeded(downloadConditions)
                 .addOnCompleteListener { downloadTask ->
                     if (!downloadTask.isSuccessful) {
                         failure.set(downloadTask.exception)
