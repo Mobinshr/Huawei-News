@@ -1,6 +1,7 @@
 package com.mobinshr.huaweinews
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -304,10 +305,10 @@ class NewsDetailActivity : AppCompatActivity() {
         val shareText = buildString {
             append(item.text)
             if (!item.translatedText.isNullOrBlank()) {
-                append("\\n\\nترجمهٔ فارسی:\\n")
+                append("\n\nترجمهٔ فارسی:\n")
                 append(item.translatedText)
             }
-            append("\\n\\n")
+            append("\n\n")
             append(item.postUrl)
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
