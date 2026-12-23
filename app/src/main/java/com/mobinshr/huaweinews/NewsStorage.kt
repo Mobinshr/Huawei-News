@@ -22,8 +22,18 @@ class NewsStorage(context: Context) {
 
     @Synchronized
     fun mergeLatest(latest: List<NewsItem>): List<NewsItem> {
+        val previousById = load().associateBy { it.id }
         val merged = LinkedHashMap<String, NewsItem>()
-        latest.forEach { if (it.id.isNotBlank()) merged[it.id] = it }
+        latest.forEach { fresh ->
+            if (fresh.id.isNotBlank()) {
+                val previous = previousById[fresh.id]
+                merged[fresh.id] = if (!previous?.translatedText.isNullOrBlank()) {
+                    fresh.copy(translatedText = previous?.translatedText)
+                } else {
+                    fresh
+                }
+            }
+        }
         load().forEach { old ->
             if (!merged.containsKey(old.id)) merged[old.id] = old
         }

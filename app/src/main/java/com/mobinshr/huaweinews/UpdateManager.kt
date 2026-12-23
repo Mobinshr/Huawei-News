@@ -142,8 +142,8 @@ class UpdateManager(context: Context) {
                     @Suppress("DEPRECATION")
                     packageInfo.versionCode.toLong()
                 }
-                if (downloadedVersion <= 0L) {
-                    throw IllegalStateException("شمارهٔ نسخهٔ APK معتبر نیست.")
+                if (downloadedVersion <= BuildConfig.VERSION_CODE.toLong()) {
+                    throw IllegalStateException("نسخهٔ دانلودشده جدیدتر از نسخهٔ نصب‌شده نیست.")
                 }
 
                 mainHandler.post { callback(apk, null) }
