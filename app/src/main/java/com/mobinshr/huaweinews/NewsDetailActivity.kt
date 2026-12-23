@@ -99,7 +99,9 @@ class NewsDetailActivity : Activity() {
             setPadding(0, 0, 0, dp(18))
         })
 
-        if (appSettings.showNewsImages && !item.imageUrl.isNullOrBlank()) {
+        val canLoadImages = appSettings.showNewsImages &&
+            (!appSettings.imagesOnUnmeteredOnly || NetworkPolicy.isCurrentNetworkUnmetered(this))
+        if (canLoadImages && !item.imageUrl.isNullOrBlank()) {
             val image = ImageView(this).apply {
                 layoutParams = matchWidth().apply { height = dp(190) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
