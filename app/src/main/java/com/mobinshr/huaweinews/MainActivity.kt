@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == REQUEST_INSTALL_APK) {
-            File(cacheDir, "updates/\${UpdateManager.APK_ASSET_NAME}").delete()
+            File(cacheDir, "updates/" + UpdateManager.APK_ASSET_NAME).delete()
             val message = if (resultCode == Activity.RESULT_OK) {
                 "به‌روزرسانی با موفقیت نصب شد."
             } else {
