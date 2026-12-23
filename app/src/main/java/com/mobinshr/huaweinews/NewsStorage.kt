@@ -21,6 +21,16 @@ class NewsStorage(context: Context) {
         }
     }
 
+    /**
+     * Approximate UTF-8 size of locally persisted news JSON, including saved translations.
+     * This excludes the APK, ML Kit model files, caches, and other app data.
+     */
+    @Synchronized
+    fun storedDataSizeBytes(): Long {
+        val raw = preferences.getString(KEY_ITEMS, "[]") ?: "[]"
+        return raw.toByteArray(Charsets.UTF_8).size.toLong()
+    }
+
     @Synchronized
     fun mergeLatest(latest: List<NewsItem>): List<NewsItem> {
         val previousItems = load()
