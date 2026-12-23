@@ -8,8 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -22,11 +25,13 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var repository: NewsRepository
     private lateinit var updateManager: UpdateManager
-    private lateinit var newsContainer: LinearLayout
+    private lateinit var newsContainer: ListView
+    private lateinit var newsAdapter: NewsAdapter
     private lateinit var emptyPanel: View
     private var pendingUpdate: UpdateInfo? = null
     private var progressDialog: AlertDialog? = null
     private var refreshInProgress = false
+    private var hasResumedOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
@@ -39,33 +44,50 @@ class MainActivity : AppCompatActivity() {
         repository = NewsRepository(this)
         updateManager = UpdateManager(this)
         newsContainer = findViewById(R.id.newsContainer)
-        emptyPanel = findViewById(R.id.emptyPanel)
-
-        findViewById<Button>(R.id.buttonSettings).setOnClickListener {
+        val headerView = layoutInflater.inflate(R.layout.header_main, newsContainer, false)
+        emptyPanel = headerView.findViewById(R.id.emptyPanel)
+        headerView.findViewById<Button>(R.id.buttonSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        findViewById<Button>(R.id.buttonFavorites).setOnClickListener {
+        headerView.findViewById<Button>(R.id.buttonFavorites).setOnClickListener {
             startActivity(Intent(this, LibraryActivity::class.java)
                 .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_FAVORITES))
         }
-        findViewById<Button>(R.id.buttonHistory).setOnClickListener {
+        headerView.findViewById<Button>(R.id.buttonHistory).setOnClickListener {
             startActivity(Intent(this, LibraryActivity::class.java)
                 .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_HISTORY))
         }
+        newsContainer.addHeaderView(headerView, null, false)
+        newsAdapter = NewsAdapter()
+        newsContainer.adapter = newsAdapter
 
-        renderNews(repository.cached())
         NewsSyncScheduler.apply(this)
-
         val appSettings = AppSettings(this)
+
+        // Read the persisted news away from the UI thread so a large cache cannot stall startup.
+        io.execute {
+            val cached = repository.cached()
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) renderNews(cached)
+            }
+        }
         if (appSettings.refreshOnOpen) refreshNews()
         if (appSettings.automaticUpdateCheck) checkForUpdates()
     }
 
     override fun onResume() {
         super.onResume()
+        if (!hasResumedOnce) {
+            hasResumedOnce = true
+            return
+        }
         if (::repository.isInitialized) {
-            renderNews(repository.cached())
-            NewsSyncScheduler.apply(this)
+            io.execute {
+                val cached = repository.cached()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) renderNews(cached)
+                }
+            }
         }
     }
 
@@ -80,65 +102,107 @@ class MainActivity : AppCompatActivity() {
                     renderNews(items)
                 }
             } catch (_: Exception) {
+                val cached = repository.cached()
                 runOnUiThread {
                     refreshInProgress = false
-                    renderNews(repository.cached())
-                    val message = if (repository.cached().isEmpty()) {
-                        "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن."
-                    } else {
-                        "اتصال به منبع خبر برقرار نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
+                    if (!isFinishing && !isDestroyed) {
+                        renderNews(cached)
+                        val message = if (cached.isEmpty()) {
+                            "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن."
+                        } else {
+                            "اتصال به منبع خبر برقرار نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     }
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 }
             }
         }
     }
 
     private fun renderNews(items: List<NewsItem>) {
-        newsContainer.removeAllViews()
-        emptyPanel.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         val settings = AppSettings(this)
-        val orderedItems = NewsOrdering.sort(items, settings.newestFirst)
-        orderedItems.take(settings.homeNewsLimit).forEachIndexed { index, item ->
-            val card = LinearLayout(this).apply {
+        val visibleItems = NewsOrdering.sort(items, settings.newestFirst)
+            .take(settings.homeNewsLimit)
+        emptyPanel.visibility = if (visibleItems.isEmpty()) View.VISIBLE else View.GONE
+        newsAdapter.submitList(visibleItems)
+    }
+
+    /**
+     * ListView reuses row views while scrolling. This avoids constructing every news card
+     * on each refresh or return to the home screen.
+     */
+    private inner class NewsAdapter : BaseAdapter() {
+        private var items: List<NewsItem> = emptyList()
+
+        fun submitList(updated: List<NewsItem>) {
+            if (items == updated) return
+            items = updated.toList()
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = items.size
+
+        override fun getItem(position: Int): NewsItem = items[position]
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val holder = if (convertView == null) {
+                createRowHolder()
+            } else {
+                (convertView.tag as? NewsRowHolder) ?: createRowHolder()
+            }
+            val item = getItem(position)
+            holder.title.text = item.text.take(125) + if (item.text.length > 125) "…" else ""
+            holder.subtitle.text = item.translatedText?.take(145)
+                ?: "برای خواندن متن کامل و ترجمه، باز کن"
+            holder.publishedAt.text = item.publishedAt.ifBlank { "@HuaweiCentral" }
+            holder.root.setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, NewsDetailActivity::class.java)
+                        .putExtra(NewsDetailActivity.EXTRA_NEWS_ID, item.id)
+                        .putExtra(NewsDetailActivity.EXTRA_POSITION, position)
+                )
+            }
+            return holder.root
+        }
+
+        private fun createRowHolder(): NewsRowHolder {
+            val card = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 background = getDrawable(R.drawable.empty_panel)
                 isClickable = true
                 isFocusable = true
-                setOnClickListener {
-                    startActivity(
-                        Intent(this@MainActivity, NewsDetailActivity::class.java)
-                            .putExtra(NewsDetailActivity.EXTRA_NEWS_ID, item.id)
-                            .putExtra(NewsDetailActivity.EXTRA_POSITION, index)
-                    )
-                }
             }
-            card.addView(TextView(this).apply {
-                text = item.text.take(125) + if (item.text.length > 125) "…" else ""
+            val title = TextView(this@MainActivity).apply {
                 textSize = 15f
                 setTextColor(getColor(R.color.text_primary))
                 setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            card.addView(TextView(this).apply {
-                text = item.translatedText?.take(145) ?: "برای خواندن متن کامل و ترجمه، باز کن"
+            }
+            val subtitle = TextView(this@MainActivity).apply {
                 textSize = 13f
                 setTextColor(getColor(R.color.text_secondary))
                 setPadding(0, dp(7), 0, dp(7))
-            })
-            card.addView(TextView(this).apply {
-                text = item.publishedAt.ifBlank { "@HuaweiCentral" }
+            }
+            val publishedAt = TextView(this@MainActivity).apply {
                 textSize = 11f
                 setTextColor(getColor(R.color.blue_700))
-            })
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            newsContainer.addView(card, params)
+            }
+            card.addView(title)
+            card.addView(subtitle)
+            card.addView(publishedAt)
+            return NewsRowHolder(card, title, subtitle, publishedAt).also { card.tag = it }
         }
     }
+
+    private data class NewsRowHolder(
+        val root: LinearLayout,
+        val title: TextView,
+        val subtitle: TextView,
+        val publishedAt: TextView
+    )
 
     private fun checkForUpdates() {
         updateManager.checkForUpdate { update, _ ->
