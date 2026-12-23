@@ -105,9 +105,30 @@ jobs:
           VERSION="$(tr -d '[:space:]' < VERSION)"
           IFS='.' read -r major minor patch <<< "$VERSION"
           version_code=$((major * 1000000 + minor * 1000 + patch))
-          ./gradlew --no-daemon clean assembleRelease \
-            -PAPP_VERSION="$VERSION" \
+          build_command=(
+            ./gradlew --no-daemon clean assembleRelease
+            -PAPP_VERSION="$VERSION"
             -PAPP_VERSION_CODE="$version_code"
+            --console=plain
+          )
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/gradle-signing-attempt-$attempt.log"
+            if "${build_command[@]}" 2>&1 | tee "$log_file"; then
+              rm -f "$log_file"
+              break
+            else
+              status=$?
+            fi
+            if ! grep -Eq 'Received status code 429|Too Many Requests|HTTP 429' "$log_file"; then
+              exit "$status"
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Maven Central kept returning HTTP 429 after three Gradle attempts."
+              exit "$status"
+            fi
+            echo "Maven Central rate-limited this build (HTTP 429); retrying after backoff, attempt $((attempt + 1))/3."
+            sleep $((attempt * 20))
+          done
           mkdir -p signing-check
           cp app/build/outputs/apk/release/app-release.apk signing-check/Huawei-News-signed-check.apk
 
