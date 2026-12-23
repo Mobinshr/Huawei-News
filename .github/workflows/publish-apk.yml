@@ -216,7 +216,6 @@ jobs:
             در صورت در دسترس نبودن ترجمهٔ آفلاین، متن خبر ممکن است برای ترجمه به سرویس MyMemory ارسال شود.
 
       - name: Keep only the latest five stable releases
-        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -232,7 +231,7 @@ jobs:
               | .[].tag_name
             ' <<< "$releases_json"
           )
-          for tag in "\${old_tags[@]}"; do
+          for tag in "${old_tags[@]}"; do
             [[ -n "$tag" ]] || continue
             echo "Deleting old stable release and tag: $tag"
             gh release delete "$tag" --yes --cleanup-tag
