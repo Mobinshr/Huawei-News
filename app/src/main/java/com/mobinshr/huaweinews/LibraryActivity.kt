@@ -161,6 +161,9 @@ class LibraryActivity : AppCompatActivity() {
             }
             val (item, _) = entries[position]
             holder.title.text = NewsDisplayText.preview(item, 180)
+            val publishedAt = NewsDateFormatter.format(item.publishedAt)
+            holder.publishedAt.text = publishedAt.orEmpty()
+            holder.publishedAt.visibility = if (publishedAt == null) View.GONE else View.VISIBLE
             holder.root.setOnClickListener {
                 startActivity(
                     Intent(this@LibraryActivity, NewsDetailActivity::class.java)
@@ -190,14 +193,21 @@ class LibraryActivity : AppCompatActivity() {
                 setPadding(0, dp(10), 0, 0)
             }
             card.addView(title)
-            return LibraryRowHolder(card, eyebrow, title).also { card.tag = it }
+            val publishedAt = TextView(this@LibraryActivity).apply {
+                NewsUi.styleSupportingText(this, 10.5f)
+                setPadding(0, dp(5), 0, 0)
+                contentDescription = "تاریخ و ساعت انتشار"
+            }
+            card.addView(publishedAt)
+            return LibraryRowHolder(card, eyebrow, title, publishedAt).also { card.tag = it }
         }
     }
 
     private data class LibraryRowHolder(
         val root: LinearLayout,
         val eyebrow: TextView,
-        val title: TextView
+        val title: TextView,
+        val publishedAt: TextView
     )
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
