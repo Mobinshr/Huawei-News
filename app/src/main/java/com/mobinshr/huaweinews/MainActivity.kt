@@ -52,11 +52,18 @@ class MainActivity : AppCompatActivity() {
         repository = NewsRepository(this)
         updateManager = UpdateManager(this)
         newsContainer = findViewById(R.id.newsContainer)
+        newsContainer.setBackgroundColor(AppTheme.backgroundColor(this))
         NewsUi.applySystemBarInsets(newsContainer, includeHorizontal = true)
         val headerView = layoutInflater.inflate(R.layout.header_main, newsContainer, false)
         emptyPanel = headerView.findViewById(R.id.emptyPanel)
+        emptyPanel.background = NewsUi.surfaceCard(this, 20)
+        headerView.findViewById<TextView>(R.id.emptyIcon).apply {
+            background = NewsUi.menuIconBackground(this@MainActivity)
+            setTextColor(AppTheme.accentColor(this@MainActivity))
+        }
         headerView.findViewById<ImageButton>(R.id.buttonSettings).apply {
             contentDescription = "دسترسی سریع"
+            background = AppTheme.accentBadgeBackground(this@MainActivity)
             setOnClickListener { showHomeMenu(this) }
         }
         newsContainer.addHeaderView(headerView, null, false)
@@ -292,7 +299,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 17f
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.blue_700))
+            setTextColor(AppTheme.accentColor(this@MainActivity))
             background = NewsUi.menuIconBackground(this@MainActivity)
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)))
