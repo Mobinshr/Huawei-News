@@ -31,6 +31,14 @@ class TranslationEngine(context: Context) {
     private var persianTranslator: Translator? = null
     private var persianModelDownloaded: Boolean? = null
 
+    /** Checks the already-downloaded Persian model without initiating a download. */
+    fun isPersianModelDownloaded(callback: (Boolean) -> Unit) {
+        executor.execute {
+            val available = runCatching { isPersianTranslationModelDownloaded() }.getOrDefault(false)
+            mainHandler.post { callback(available) }
+        }
+    }
+
     fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
         executor.execute {
             try {
