@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -98,6 +97,46 @@ class SettingsActivity : AppCompatActivity() {
         NewsUi.styleButton(backButton, primary = false)
         toolbar.addView(backButton, LinearLayout.LayoutParams(dp(104), dp(46)))
         page.addView(toolbar)
+
+        val appearanceSection = section(
+            page,
+            "ظاهر و مطالعه",
+            "رنگ، پوسته و شیوهٔ نمایش متن خبر را یک‌جا تنظیم کن."
+        )
+        addAccentPaletteSelector(appearanceSection)
+
+        addChoiceRow(
+            appearanceSection,
+            "پوستهٔ برنامه",
+            if (appSettings.accentPalette == AppSettings.ACCENT_OLED) {
+                "در حالت مشکی OLED، ظاهر تاریک و پس‌زمینهٔ مشکی خالص فعال است؛ با انتخاب رنگ دیگری حالت روشن/تاریک دلخواهت اعمال می‌شود."
+            } else {
+                "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی."
+            },
+            listOf("هماهنگ با گوشی", "روشن", "تاریک"),
+            AppSettings.THEME_MODES.indexOf(appSettings.themeMode).coerceAtLeast(0)
+        ) { position ->
+            appSettings.themeMode = AppSettings.THEME_MODES[position]
+            AppTheme.apply(this)
+            recreate()
+        }
+        addChoiceRow(
+            appearanceSection,
+            "اندازهٔ متن خبر",
+            "اندازهٔ متن عنوان و بدنهٔ خبر تغییر می‌کند.",
+            AppSettings.ARTICLE_FONT_SIZES.map { "$it sp" },
+            AppSettings.ARTICLE_FONT_SIZES.indexOf(appSettings.articleFontSizeSp).coerceAtLeast(0)
+        ) { position ->
+            appSettings.articleFontSizeSp = AppSettings.ARTICLE_FONT_SIZES[position]
+        }
+
+        addSwitchRow(
+            appearanceSection,
+            "روشن ماندن صفحه هنگام مطالعه",
+            "تا وقتی صفحهٔ خبر باز است، نمایشگر به‌خاطر زمان خاموشی خودکار خاموش نمی‌شود.",
+            appSettings.keepScreenOnWhileReading
+        ) { appSettings.keepScreenOnWhileReading = it }
+
 
         val newsSection = section(page, "دریافت خبرها", "نحوهٔ تازه‌سازی، مرتب‌سازی و نگهداری خبرها را مدیریت کن.")
         addSwitchRow(
@@ -257,46 +296,6 @@ class SettingsActivity : AppCompatActivity() {
         dataSection.addView(imageNetworkContainer)
         imageNetworkContainer.visibility = if (appSettings.showNewsImages) View.VISIBLE else View.GONE
 
-        val readingSection = section(page, "مطالعه و نمایش", "در صفحهٔ خبر فقط ترجمهٔ فارسی نمایش داده می‌شود.")
-        addChoiceRow(
-            readingSection,
-            "اندازهٔ متن خبر",
-            "اندازهٔ متن عنوان و بدنهٔ خبر تغییر می‌کند.",
-            AppSettings.ARTICLE_FONT_SIZES.map { "$it sp" },
-            AppSettings.ARTICLE_FONT_SIZES.indexOf(appSettings.articleFontSizeSp).coerceAtLeast(0)
-        ) { position ->
-            appSettings.articleFontSizeSp = AppSettings.ARTICLE_FONT_SIZES[position]
-        }
-
-        addChoiceRow(
-            readingSection,
-            "پوستهٔ برنامه",
-            if (appSettings.accentPalette == AppSettings.ACCENT_OLED) {
-                "در حالت مشکی OLED، ظاهر تاریک و پس‌زمینهٔ مشکی خالص فعال است؛ با انتخاب رنگ دیگری حالت روشن/تاریک دلخواهت اعمال می‌شود."
-            } else {
-                "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی."
-            },
-            listOf("هماهنگ با گوشی", "روشن", "تاریک"),
-            AppSettings.THEME_MODES.indexOf(appSettings.themeMode).coerceAtLeast(0)
-        ) { position ->
-            appSettings.themeMode = AppSettings.THEME_MODES[position]
-            AppTheme.apply(this)
-            recreate()
-        }
-        addSwitchRow(
-            readingSection,
-            "روشن ماندن صفحه هنگام مطالعه",
-            "تا وقتی صفحهٔ خبر باز است، نمایشگر به‌خاطر زمان خاموشی خودکار خاموش نمی‌شود.",
-            appSettings.keepScreenOnWhileReading
-        ) { appSettings.keepScreenOnWhileReading = it }
-
-        val paletteSection = section(
-            page,
-            "رنگ رابط کاربری",
-            "رنگ دلخواهت را انتخاب کن؛ تغییر رنگ روی دکمه‌ها، برچسب‌ها، آیکون‌ها و پنجره‌ها در همهٔ صفحه‌ها اعمال می‌شود."
-        )
-        addAccentPaletteSelector(paletteSection)
-
         val storage = NewsStorage(this)
         val storageSection = section(
             page,
@@ -338,30 +337,10 @@ class SettingsActivity : AppCompatActivity() {
         ) { appSettings.automaticUpdateCheck = it }
         addActionButton(updateSection, "بررسی به‌روزرسانی اکنون") { checkForUpdates(it) }
 
-        val sourceSection = section(page, "منبع خبر", "کانال عمومی Huawei Central")
-        sourceSection.addView(TextView(this).apply {
-            text = "@HuaweiCentral"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(AppTheme.accentColor(this@SettingsActivity))
-            setPadding(0, dp(2), 0, dp(8))
-        })
-        addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
-
-        val maintenanceSection = section(page, "مدیریت تنظیمات", "تنظیمات را به حالت اولیه برگردان؛ خبرهای ذخیره‌شده پاک نمی‌شوند.")
+        val maintenanceSection = section(page, "بازنشانی تنظیمات", "فقط گزینه‌های برنامه به حالت اولیه برمی‌گردند؛ خبرهای ذخیره‌شده باقی می‌مانند.")
         addActionButton(maintenanceSection, "بازنشانی همهٔ تنظیمات") { confirmResetSettings() }
 
-        val aboutSection = section(
-            page,
-            "دربارهٔ برنامه",
-            "اخبار هواوی · نسخهٔ " + BuildConfig.VERSION_NAME
-        )
-        aboutSection.addView(TextView(this).apply {
-            text = "این برنامه مستقل و غیررسمی است. خبرها از پیش‌نمایش عمومی تلگرام دریافت می‌شوند. تشخیص زبان روی دستگاه انجام می‌شود. ترجمهٔ آنلاین فقط با انتخاب کاربر فعال می‌شود و می‌توان ارسال متن به MyMemory را به شبکهٔ غیرمصرفی محدود کرد."
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            setLineSpacing(dp(3).toFloat(), 1f)
-        })
+
     }
 
     private fun persianTranslationModel(): TranslateRemoteModel =
@@ -998,14 +977,6 @@ class SettingsActivity : AppCompatActivity() {
             apk.delete()
             updateDialog?.showFailure("باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.")
             Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun openChannel() {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NewsSource.CHANNEL_URL)))
-        }.onFailure {
-            Toast.makeText(this, R.string.no_browser_found, Toast.LENGTH_SHORT).show()
         }
     }
 
