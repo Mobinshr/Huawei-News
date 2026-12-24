@@ -1,5 +1,6 @@
 package com.mobinshr.huaweinews
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -10,6 +11,14 @@ import androidx.appcompat.app.AppCompatDelegate
 object AppTheme {
     fun apply(context: Context) {
         val settings = AppSettings(context)
+        val paletteStyle = when (settings.accentPalette) {
+            AppSettings.ACCENT_BLUE -> R.style.Theme_HuaweiNews_Palette_Blue
+            AppSettings.ACCENT_PURPLE -> R.style.Theme_HuaweiNews_Palette_Purple
+            AppSettings.ACCENT_OLED -> R.style.Theme_HuaweiNews_Palette_Oled
+            else -> R.style.Theme_HuaweiNews_Palette_Pink
+        }
+        (context as? Activity)?.setTheme(paletteStyle)
+
         val mode = if (settings.accentPalette == AppSettings.ACCENT_OLED) {
             // OLED mode always uses true black surfaces, independent of the system appearance.
             AppCompatDelegate.MODE_NIGHT_YES
