@@ -55,6 +55,15 @@ class NewsDisplayTextTest {
     }
 
     @Test
+    fun keepsSentencePunctuationAfterRemovingTrailingLink() {
+        val cleaned = NewsDisplayText.cleanForReading(
+            "جزئیات بیشتر در https://example.com/article."
+        )
+
+        assertEquals("جزئیات بیشتر در .", cleaned)
+    }
+
+    @Test
     fun feedPreviewDoesNotExposeLinksEmbeddedInTranslation() {
         val item = NewsItem(
             id = "4",
