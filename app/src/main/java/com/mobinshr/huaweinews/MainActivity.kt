@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                         val message = if (cached.isEmpty()) {
                             "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن."
                         } else {
-                            "اتصال به منبع خبر برقرار نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
+                            "دریافت خبرها ممکن نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
                         }
                         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     }
@@ -186,6 +186,9 @@ class MainActivity : AppCompatActivity() {
             }
             val item = getItem(position)
             holder.title.text = NewsDisplayText.preview(item, 220)
+            val publishedAt = NewsDateFormatter.format(item.publishedAt)
+            holder.publishedAt.text = publishedAt.orEmpty()
+            holder.publishedAt.visibility = if (publishedAt == null) View.GONE else View.VISIBLE
             holder.root.setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, NewsDetailActivity::class.java)
@@ -211,13 +214,20 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, 0)
             }
             card.addView(title)
-            return NewsRowHolder(card, title).also { card.tag = it }
+            val publishedAt = TextView(this@MainActivity).apply {
+                NewsUi.styleSupportingText(this, 10.5f)
+                setPadding(0, dp(5), 0, 0)
+                contentDescription = "تاریخ و ساعت انتشار"
+            }
+            card.addView(publishedAt)
+            return NewsRowHolder(card, title, publishedAt).also { card.tag = it }
         }
     }
 
     private data class NewsRowHolder(
         val root: LinearLayout,
-        val title: TextView
+        val title: TextView,
+        val publishedAt: TextView
     )
 
     private fun showHomeMenu(anchor: View) {

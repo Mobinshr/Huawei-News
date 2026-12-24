@@ -2,16 +2,12 @@
 <resources>
     <string name="app_name">اخبار هواوی</string>
     <string name="app_subtitle">خبرهای هواوی، ساده و فارسی</string>
-    <string name="source_label">منبع خبر · @HuaweiCentral</string>
     <string name="welcome_title">دنیای هواوی را دنبال کن</string>
     <string name="welcome_description">خبرهای تازهٔ هواوی را در یک خبرخوان فارسی و مرتب دنبال کن.</string>
-    <string name="open_channel">مشاهدهٔ کانال اصلی</string>
     <string name="check_updates">بررسی به‌روزرسانی برنامه</string>
     <string name="latest_news">آخرین خبرها</string>
     <string name="refresh">تازه‌سازی خبرها</string>
     <string name="empty_title">هنوز خبری دریافت نشده</string>
     <string name="empty_description">اتصال اینترنت را بررسی کن یا از بخش تنظیمات، خبرها را دوباره دریافت کن.</string>
-    <string name="footer_note">منبع: کانال عمومی Huawei Central · استفادهٔ شخصی</string>
     <string name="refresh_not_ready">دریافت خبر هنوز انجام نشده است.</string>
-    <string name="no_browser_found">مرورگری برای باز کردن کانال پیدا نشد.</string>
 </resources>
