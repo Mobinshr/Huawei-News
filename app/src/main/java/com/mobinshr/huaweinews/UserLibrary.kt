@@ -17,6 +17,11 @@ class UserLibrary(context: Context) {
     @Synchronized
     fun favoriteIds(): List<String> = readStringArray(KEY_FAVORITES)
 
+    /** IDs whose full articles must stay in the local cache for the personal library. */
+    @Synchronized
+    fun protectedNewsIds(): Set<String> =
+        (favoriteIds() + history().map { it.newsId }).toSet()
+
     @Synchronized
     fun isFavorite(newsId: String): Boolean = favoriteIds().contains(newsId)
 
