@@ -60,7 +60,7 @@ class NewsDisplayTextTest {
             "جزئیات بیشتر در https://example.com/article."
         )
 
-        assertEquals("جزئیات بیشتر در .", cleaned)
+        assertEquals("جزئیات بیشتر در.", cleaned)
     }
 
     @Test
