@@ -49,8 +49,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = getColor(R.color.navy_950)
-        window.navigationBarColor = getColor(R.color.navy_950)
+        NewsUi.configureSystemBars(this)
 
         appSettings = AppSettings(this)
         updateManager = UpdateManager(this)
