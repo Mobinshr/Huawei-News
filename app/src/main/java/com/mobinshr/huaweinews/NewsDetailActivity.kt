@@ -70,6 +70,7 @@ class NewsDetailActivity : AppCompatActivity() {
         })
         scroll.addView(content)
         setContentView(scroll)
+        NewsUi.applySystemBarInsets(scroll, includeHorizontal = true)
 
         val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
         val requestedPosition = intent.getIntExtra(EXTRA_POSITION, 0)
@@ -144,12 +145,12 @@ class NewsDetailActivity : AppCompatActivity() {
 
         content.addView(TextView(this).apply {
             text = "خبر هواوی"
-            textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.blue_700))
+            NewsUi.styleTag(this)
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = NewsUi.tagBackground(this@NewsDetailActivity)
-        }, matchWidth().apply {
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
             topMargin = dp(14)
             bottomMargin = dp(10)
         })
