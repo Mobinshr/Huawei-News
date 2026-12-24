@@ -59,6 +59,7 @@
         android:padding="24dp">
 
         <TextView
+            android:id="@+id/emptyIcon"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:background="@drawable/empty_icon"
