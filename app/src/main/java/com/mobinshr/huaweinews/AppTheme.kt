@@ -45,8 +45,15 @@ object AppTheme {
     fun surfaceColor(context: Context): Int =
         if (isOled(context)) Color.BLACK else context.getColor(R.color.surface)
 
-    fun outlineColor(context: Context): Int =
-        if (isOled(context)) Color.rgb(34, 34, 34) else context.getColor(R.color.outline)
+    fun outlineColor(context: Context): Int {
+        if (isOled(context)) return Color.rgb(34, 34, 34)
+        val dark = isDark(context)
+        return when (AppSettings(context).accentPalette) {
+            AppSettings.ACCENT_BLUE -> if (dark) Color.rgb(42, 61, 89) else Color.rgb(218, 230, 255)
+            AppSettings.ACCENT_PURPLE -> if (dark) Color.rgb(65, 48, 91) else Color.rgb(230, 220, 255)
+            else -> context.getColor(R.color.outline)
+        }
+    }
 
     fun accentColor(context: Context): Int {
         val dark = isDark(context)
