@@ -76,8 +76,9 @@ object BackupRestoreManager {
 
         // All structures are parsed and bounded before any local data is replaced.
         AppSettings(context).restorePreferences(settingsJson)
-        NewsStorage(context).save(news)
         UserLibrary(context).restore(favoriteIds, history)
+        // Restore library references first so the cache retention policy protects them.
+        NewsStorage(context).save(news)
 
         return BackupRestoreSummary(
             newsCount = news.size,
