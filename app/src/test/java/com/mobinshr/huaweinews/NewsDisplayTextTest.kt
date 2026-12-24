@@ -40,6 +40,6 @@ class NewsDisplayTextTest {
             translatedText = "الف ب پ ت ث ج چ ح"
         )
 
-        assertEquals("الف ب پ ت…", NewsDisplayText.preview(item, 7))
+        assertEquals("الف ب پ…", NewsDisplayText.preview(item, 7))
     }
 }
