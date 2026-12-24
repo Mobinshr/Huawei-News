@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                         val message = if (cached.isEmpty()) {
                             "دریافت خبر ناموفق بود. اتصال اینترنت را بررسی کن یا از تنظیمات دوباره تلاش کن."
                         } else {
-                            "اتصال به منبع خبر برقرار نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
+                            "دریافت خبرها ممکن نشد؛ خبرهای ذخیره‌شده نمایش داده می‌شوند."
                         }
                         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     }
