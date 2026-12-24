@@ -112,7 +112,10 @@ class NewsDetailActivity : AppCompatActivity() {
             text = "بازگشت"
             NewsUi.styleButton(this, primary = false)
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3)
+            marginEnd = dp(3)
+        })
         actions.addView(Button(this).apply {
             text = if (userLibrary.isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
             setOnClickListener {
@@ -125,12 +128,18 @@ class NewsDetailActivity : AppCompatActivity() {
                 ).show()
             }
             NewsUi.styleButton(this, primary = true)
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3)
+            marginEnd = dp(3)
+        })
         actions.addView(Button(this).apply {
-            text = "اشتراک‌گذاری"
+            text = "اشتراک"
             NewsUi.styleButton(this, primary = false)
             setOnClickListener { shareCurrentNews(item) }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3)
+            marginEnd = dp(3)
+        })
         content.addView(actions, matchWidth())
 
         content.addView(TextView(this).apply {
