@@ -13,6 +13,26 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
+    <style name="Theme.HuaweiNews.Palette.Pink" parent="Theme.HuaweiNews">
+        <item name="colorPrimary">@color/palette_pink</item>
+        <item name="colorAccent">@color/palette_pink</item>
+        <item name="android:colorAccent">@color/palette_pink</item>
+    </style>
+    <style name="Theme.HuaweiNews.Palette.Blue" parent="Theme.HuaweiNews">
+        <item name="colorPrimary">@color/palette_blue</item>
+        <item name="colorAccent">@color/palette_blue</item>
+        <item name="android:colorAccent">@color/palette_blue</item>
+    </style>
+    <style name="Theme.HuaweiNews.Palette.Purple" parent="Theme.HuaweiNews">
+        <item name="colorPrimary">@color/palette_purple</item>
+        <item name="colorAccent">@color/palette_purple</item>
+        <item name="android:colorAccent">@color/palette_purple</item>
+    </style>
+    <style name="Theme.HuaweiNews.Palette.Oled" parent="Theme.HuaweiNews">
+        <item name="colorPrimary">@color/palette_oled</item>
+        <item name="colorAccent">@color/palette_oled</item>
+        <item name="android:colorAccent">@color/palette_oled</item>
+    </style>
     <style name="Widget.HuaweiNews.Button" parent="@android:style/Widget.Material.Button">
         <item name="android:backgroundTint">@color/blue_700</item>
         <item name="android:textColor">@color/white</item>
