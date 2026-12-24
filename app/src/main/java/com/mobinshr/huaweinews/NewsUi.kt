@@ -1,6 +1,8 @@
 package com.mobinshr.huaweinews
 
+import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -9,6 +11,7 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /** Shared visual language and system-window handling for every screen in the app. */
 object NewsUi {
@@ -97,6 +100,19 @@ object NewsUi {
         textView.setPadding(dp(textView.context, 9), dp(textView.context, 5),
             dp(textView.context, 9), dp(textView.context, 5))
         textView.background = tagBackground(textView.context)
+    }
+
+    /** Applies matching system-bar colors and readable icon contrast for light/dark themes. */
+    fun configureSystemBars(activity: Activity) {
+        val isDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val barColor = activity.getColor(R.color.background)
+        activity.window.statusBarColor = barColor
+        activity.window.navigationBarColor = barColor
+        WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
     }
 
     /**
