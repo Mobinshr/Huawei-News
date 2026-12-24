@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.widget.BaseAdapter
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.PopupWindow
 import android.widget.LinearLayout
@@ -149,6 +148,7 @@ class MainActivity : AppCompatActivity() {
                 (convertView.tag as? NewsRowHolder) ?: createRowHolder()
             }
             val item = getItem(position)
+            holder.eyebrow.text = "اخبار هواوی"
             holder.title.text = NewsDisplayText.preview(item, 220)
             holder.root.setOnClickListener {
                 startActivity(
@@ -271,7 +271,7 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = NewsUi.surfaceCard(this@MainActivity, 14)
+            background = NewsUi.menuRowBackground(this@MainActivity)
             setOnClickListener { action() }
         }
         val icon = TextView(this).apply {
@@ -436,10 +436,5 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_INSTALL_PERMISSION = 2401
         private const val REQUEST_INSTALL_APK = 2402
-        private const val MENU_SETTINGS = 3001
-        private const val MENU_FAVORITES = 3002
-        private const val MENU_HISTORY = 3003
-        private const val MENU_REFRESH = 3004
-        private const val MENU_CHECK_UPDATES = 3005
     }
 }
