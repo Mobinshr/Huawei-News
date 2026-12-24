@@ -456,9 +456,10 @@ class MainActivity : AppCompatActivity() {
                 return@isPersianModelDownloaded
             }
 
+            if (!AppSettings(this).automaticTranslation) return@isPersianModelDownloaded
             pending.forEach { item ->
                 previewTranslationAttempts.add(item.id)
-                engine.translate(item.text) { translated, _ ->
+                engine.translate(item.text, allowOnlineFallback = false) { translated, _ ->
                     if (isFinishing || isDestroyed) return@translate
                     if (!translated.isNullOrBlank()) {
                         NewsStorage(applicationContext).saveTranslation(item.id, translated)
