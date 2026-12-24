@@ -136,8 +136,17 @@ class NewsDetailActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = dp(14)
-            bottomMargin = dp(10)
+            bottomMargin = dp(4)
         })
+
+        NewsDateFormatter.format(item.publishedAt)?.let { publishedAt ->
+            content.addView(TextView(this).apply {
+                text = publishedAt
+                NewsUi.styleSupportingText(this, 10.5f)
+                setPadding(dp(2), 0, 0, dp(10))
+                contentDescription = "تاریخ و ساعت انتشار"
+            }, matchWidth())
+        }
 
         val imageNetworkIsUnmetered = if (appSettings.imagesOnUnmeteredOnly) {
             NetworkPolicy.isCurrentNetworkUnmetered(this)
