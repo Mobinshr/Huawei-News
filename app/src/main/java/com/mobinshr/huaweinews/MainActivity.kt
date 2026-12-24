@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private var previewModelCheckInProgress = false
     private var previewModelUnavailable = false
     private var previewTranslationGeneration = 0
+    private var previewTranslationsStarted = 0
     private val previewTranslationAttempts = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         previewTranslator = null
         previewModelCheckInProgress = false
         previewModelUnavailable = false
+        previewTranslationsStarted = 0
         if (::repository.isInitialized) {
             io.execute {
                 val cached = repository.cached()
@@ -444,9 +446,12 @@ class MainActivity : AppCompatActivity() {
         val settings = AppSettings(this)
         if (!settings.automaticTranslation || previewModelUnavailable || previewModelCheckInProgress) return
 
+        val remainingBudget = (MAX_PREVIEW_TRANSLATIONS_PER_SESSION - previewTranslationsStarted)
+            .coerceAtLeast(0)
+        if (remainingBudget == 0) return
         val pending = items.filter {
             it.translatedText.isNullOrBlank() && it.id !in previewTranslationAttempts
-        }.take(5)
+        }.take(remainingBudget)
         if (pending.isEmpty()) return
 
         previewModelCheckInProgress = true
@@ -464,7 +469,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (!AppSettings(this).automaticTranslation) return@isPersianModelDownloaded
-            pending.forEach { item ->
+            val batch = pending.take(
+                (MAX_PREVIEW_TRANSLATIONS_PER_SESSION - previewTranslationsStarted).coerceAtLeast(0)
+            )
+            if (batch.isEmpty()) return@isPersianModelDownloaded
+            previewTranslationsStarted += batch.size
+            batch.forEach { item ->
                 previewTranslationAttempts.add(item.id)
                 engine.translate(item.text, allowOnlineFallback = false) { translated, _ ->
                     if (generation != previewTranslationGeneration) return@translate
@@ -494,6 +504,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MAX_PREVIEW_TRANSLATIONS_PER_SESSION = 5
         private const val REQUEST_INSTALL_PERMISSION = 2401
         private const val REQUEST_INSTALL_APK = 2402
     }
