@@ -750,7 +750,7 @@ class SettingsActivity : AppCompatActivity() {
         row.setOnClickListener { toggle.toggle() }
         parent.addView(row)
         parent.addView(View(this).apply {
-            setBackgroundColor(getColor(R.color.outline))
+            setBackgroundColor(AppTheme.outlineColor(this@SettingsActivity))
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
     }
 
