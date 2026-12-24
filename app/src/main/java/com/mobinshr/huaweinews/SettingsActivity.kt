@@ -63,7 +63,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun buildSettingsPage() {
         val scroll = android.widget.ScrollView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@SettingsActivity))
             isFillViewport = true
         }
         val page = LinearLayout(this).apply {
@@ -286,6 +286,13 @@ class SettingsActivity : AppCompatActivity() {
             appSettings.keepScreenOnWhileReading
         ) { appSettings.keepScreenOnWhileReading = it }
 
+        val paletteSection = section(
+            page,
+            "رنگ رابط کاربری",
+            "رنگ دلخواهت را انتخاب کن؛ تغییر رنگ روی دکمه‌ها، برچسب‌ها، آیکون‌ها و پنجره‌ها در همهٔ صفحه‌ها اعمال می‌شود."
+        )
+        addAccentPaletteSelector(paletteSection)
+
         val storage = NewsStorage(this)
         val storageSection = section(
             page,
@@ -332,7 +339,7 @@ class SettingsActivity : AppCompatActivity() {
             text = "@HuaweiCentral"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.blue_700))
+            setTextColor(AppTheme.accentColor(this@SettingsActivity))
             setPadding(0, dp(2), 0, dp(8))
         })
         addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
@@ -517,6 +524,108 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun addAccentPaletteSelector(parent: LinearLayout) {
+        val options = listOf(
+            AppSettings.ACCENT_PINK to "صورتی",
+            AppSettings.ACCENT_BLUE to "آبی",
+            AppSettings.ACCENT_PURPLE to "بنفش",
+            AppSettings.ACCENT_OLED to "مشکی\nOLED"
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER
+        }
+
+        options.forEach { (palette, label) ->
+            val selected = appSettings.accentPalette == palette
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(6))
+                background = GradientDrawable().apply {
+                    setColor(if (selected) AppTheme.accentSoftColor(this@SettingsActivity)
+                        else AppTheme.surfaceColor(this@SettingsActivity))
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(
+                        dp(if (selected) 2 else 1),
+                        if (selected) AppTheme.accentColor(this@SettingsActivity)
+                        else AppTheme.outlineColor(this@SettingsActivity)
+                    )
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = "انتخاب رنگ $label"
+                setOnClickListener {
+                    if (appSettings.accentPalette != palette) {
+                        appSettings.accentPalette = palette
+                        AppTheme.apply(this@SettingsActivity)
+                        recreate()
+                    }
+                }
+            }
+
+            val swatch = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(AppTheme.paletteSwatch(palette))
+                    setStroke(
+                        dp(1),
+                        if (palette == AppSettings.ACCENT_OLED) 0xFF8A8A8A.toInt()
+                        else AppTheme.outlineColor(this@SettingsActivity)
+                    )
+                }
+            }
+            tile.addView(swatch, LinearLayout.LayoutParams(dp(25), dp(25)))
+
+            tile.addView(TextView(this).apply {
+                text = label
+                textSize = 10.5f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.text_primary))
+                setPadding(0, dp(6), 0, 0)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(30)
+            ))
+
+            tile.addView(TextView(this).apply {
+                text = if (selected) "✓ انتخاب‌شده" else " "
+                textSize = 9f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setTextColor(AppTheme.accentColor(this@SettingsActivity))
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(16)
+            ))
+
+            row.addView(tile, LinearLayout.LayoutParams(
+                0,
+                dp(92),
+                1f
+            ).apply {
+                if (palette != AppSettings.ACCENT_OLED) marginEnd = dp(5)
+                if (palette != AppSettings.ACCENT_PINK) marginStart = dp(5)
+            })
+        }
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+        })
+
+        parent.addView(TextView(this).apply {
+            text = "مشکی OLED پس‌زمینه را کاملاً مشکی می‌کند و حالت تاریک را فعال نگه می‌دارد."
+            NewsUi.styleSupportingText(this, 11f)
+            setPadding(0, dp(5), 0, 0)
+        })
+    }
+
     private fun addChoiceRow(
         parent: LinearLayout,
         title: String,
@@ -542,7 +651,7 @@ class SettingsActivity : AppCompatActivity() {
         addChoiceSpinner(container, options, selectedIndex, onSelected)
         parent.addView(container)
         parent.addView(View(this).apply {
-            setBackgroundColor(getColor(R.color.outline))
+            setBackgroundColor(AppTheme.outlineColor(this@SettingsActivity))
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
     }
 
@@ -630,8 +739,8 @@ class SettingsActivity : AppCompatActivity() {
         })
         val toggle = Switch(this).apply {
             isChecked = checked
-            thumbTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
-            trackTintList = ColorStateList.valueOf(getColor(R.color.blue_100))
+            thumbTintList = ColorStateList.valueOf(AppTheme.accentColor(this@SettingsActivity))
+            trackTintList = ColorStateList.valueOf(AppTheme.accentSoftColor(this@SettingsActivity))
             setOnCheckedChangeListener { _, value -> onChanged(value) }
         }
         row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(48)))
