@@ -43,6 +43,7 @@ class NewsDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
+        NewsUi.configureSystemBars(this)
         storage = NewsStorage(this)
         userLibrary = UserLibrary(this)
         translator = TranslationEngine(this)
