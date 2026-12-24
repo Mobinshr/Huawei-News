@@ -33,7 +33,7 @@ object NewsUi {
 
     fun menuRowBackground(context: Context): RippleDrawable {
         val shape = GradientDrawable().apply {
-            setColor(context.getColor(R.color.surface))
+            setColor(AppTheme.surfaceColor(context))
             cornerRadius = dp(context, 14).toFloat()
         }
         return RippleDrawable(
@@ -51,7 +51,7 @@ object NewsUi {
 
     fun tagBackground(context: Context): GradientDrawable =
         GradientDrawable().apply {
-            setColor(context.getColor(R.color.blue_50))
+            setColor(AppTheme.accentSoftColor(context))
             cornerRadius = dp(context, 9).toFloat()
         }
 
