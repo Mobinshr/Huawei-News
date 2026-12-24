@@ -50,8 +50,8 @@ class NewsDisplayTextTest {
             "مشخصات گوشی هواوی، برای اطلاعات بیشتر https://example.com/news/123 و www.example.org را ببین."
         )
 
-        assertEquals("مشخصات گوشی هواوی، برای اطلاعات بیشتر  و  را ببین.", cleaned)
-            .also { assertFalse(cleaned.contains("http", ignoreCase = true)) }
+        assertEquals("مشخصات گوشی هواوی، برای اطلاعات بیشتر و را ببین.", cleaned)
+        assertFalse(cleaned.contains("http", ignoreCase = true))
     }
 
     @Test
