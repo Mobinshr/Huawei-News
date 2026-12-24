@@ -1,7 +1,6 @@
 package com.mobinshr.huaweinews
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,9 +12,9 @@ import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.PopupMenu
 import androidx.core.content.FileProvider
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -29,7 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var newsAdapter: NewsAdapter
     private lateinit var emptyPanel: View
     private var pendingUpdate: UpdateInfo? = null
-    private var progressDialog: AlertDialog? = null
+    private var updateDialog: UpdateDialog? = null
     private var refreshInProgress = false
     private var hasResumedOnce = false
 
@@ -51,26 +50,8 @@ class MainActivity : AppCompatActivity() {
             text = "⚙"
             textSize = 19f
             setPadding(0, 0, 0, 0)
-            contentDescription = "تنظیمات"
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-        }
-        headerView.findViewById<Button>(R.id.buttonFavorites).apply {
-            NewsUi.styleButton(this, primary = false)
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, LibraryActivity::class.java)
-                    .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_FAVORITES))
-            }
-        }
-        headerView.findViewById<Button>(R.id.buttonHistory).apply {
-            NewsUi.styleButton(this, primary = false)
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, LibraryActivity::class.java)
-                    .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_HISTORY))
-            }
-        }
-        headerView.findViewById<Button>(R.id.buttonRefresh).apply {
-            NewsUi.styleButton(this, primary = true)
-            setOnClickListener { refreshNews() }
+            contentDescription = "منوی برنامه"
+            setOnClickListener { showHomeMenu(this) }
         }
         newsContainer.addHeaderView(headerView, null, false)
         newsAdapter = NewsAdapter()
@@ -208,25 +189,77 @@ class MainActivity : AppCompatActivity() {
         val title: TextView
     )
 
-    private fun checkForUpdates() {
-        updateManager.checkForUpdate { update, _ ->
-            if (update != null && !isFinishing) showUpdateDialog(update)
+    private fun showHomeMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menu.add(0, MENU_SETTINGS, 0, "تنظیمات")
+        popup.menu.add(0, MENU_FAVORITES, 1, "نشان‌شده‌ها")
+        popup.menu.add(0, MENU_HISTORY, 2, "تاریخچهٔ مطالعه")
+        popup.menu.add(0, MENU_REFRESH, 3, "تازه‌سازی خبرها")
+        popup.menu.add(0, MENU_CHECK_UPDATES, 4, "بررسی به‌روزرسانی")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
+                MENU_FAVORITES -> openLibrary(LibraryActivity.MODE_FAVORITES)
+                MENU_HISTORY -> openLibrary(LibraryActivity.MODE_HISTORY)
+                MENU_REFRESH -> refreshNews()
+                MENU_CHECK_UPDATES -> checkForUpdates(showInformation = true)
+                else -> return@setOnMenuItemClickListener false
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun openLibrary(mode: String) {
+        startActivity(
+            Intent(this, LibraryActivity::class.java)
+                .putExtra(LibraryActivity.EXTRA_MODE, mode)
+        )
+    }
+
+    private fun checkForUpdates(showInformation: Boolean = false) {
+        updateManager.checkForUpdate { update, error ->
+            if (isFinishing || isDestroyed) return@checkForUpdate
+            when {
+                update != null -> showUpdateDialog(update)
+                showInformation && error != null ->
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                showInformation ->
+                    Toast.makeText(this, "برنامه به‌روز است.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     private fun showUpdateDialog(update: UpdateInfo) {
-        val notes = update.releaseNotes.takeIf { it.isNotBlank() } ?: "بهبود عملکرد و رفع اشکال‌ها"
-        AlertDialog.Builder(this)
-            .setTitle("نسخهٔ جدید " + update.version + " آماده است")
-            .setMessage(notes + "\n\nبرای نصب، تأیید نهایی را در پنجرهٔ نصب اندروید انجام بده.")
-            .setNegativeButton("بعداً", null)
-            .setPositiveButton("دانلود و نصب") { _, _ -> requestInstallPermissionOrDownload(update) }
-            .show()
+        updateDialog?.dismiss()
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
+    }
+
+    private fun ensureUpdateDialog(update: UpdateInfo): UpdateDialog {
+        val active = updateDialog
+        if (active != null && active.isShowing) return active
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
+        return dialog
     }
 
     private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingUpdate = update
+            ensureUpdateDialog(update).showPermissionRequired()
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:$packageName")
@@ -246,7 +279,9 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
                 if (update != null) downloadUpdate(update)
             } else {
-                Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
+                val message = "اجازهٔ نصب از این برنامه داده نشد."
+                updateDialog?.showFailure(message)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == REQUEST_INSTALL_APK) {
             File(cacheDir, "updates/" + UpdateManager.APK_ASSET_NAME).delete()
@@ -260,29 +295,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadUpdate(update: UpdateInfo) {
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            isIndeterminate = true
-        }
-        progressDialog = AlertDialog.Builder(this)
-            .setTitle("دریافت نسخهٔ " + update.version)
-            .setView(progress)
-            .setCancelable(false)
-            .create()
-        progressDialog?.show()
+        val dialog = ensureUpdateDialog(update)
+        dialog.showDownloading()
 
         updateManager.downloadAndVerify(
             update,
             onProgress = { value ->
-                progress.isIndeterminate = false
-                progress.progress = value
+                if (!isFinishing && !isDestroyed) dialog.updateProgress(value)
             },
             callback = { apk, error ->
-                progressDialog?.dismiss()
-                progressDialog = null
+                if (isFinishing || isDestroyed) {
+                    apk?.delete()
+                    return@downloadAndVerify
+                }
                 if (apk == null) {
-                    Toast.makeText(this, error ?: "دانلود به‌روزرسانی ناموفق بود.", Toast.LENGTH_LONG).show()
+                    val message = error ?: "دانلود به‌روزرسانی ناموفق بود."
+                    dialog.showFailure(message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 } else {
+                    dialog.showDownloadComplete()
                     installApk(apk)
                 }
             }
@@ -298,8 +329,11 @@ class MainActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }
             startActivityForResult(intent, REQUEST_INSTALL_APK)
+            updateDialog?.dismiss()
+            updateDialog = null
         } catch (_: Exception) {
             apk.delete()
+            updateDialog?.showFailure("باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.")
             Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.", Toast.LENGTH_LONG).show()
         }
     }
@@ -307,6 +341,8 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        updateDialog?.dismiss()
+        updateDialog = null
         io.shutdown()
         updateManager.close()
         super.onDestroy()
@@ -315,5 +351,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_INSTALL_PERMISSION = 2401
         private const val REQUEST_INSTALL_APK = 2402
+        private const val MENU_SETTINGS = 3001
+        private const val MENU_FAVORITES = 3002
+        private const val MENU_HISTORY = 3003
+        private const val MENU_REFRESH = 3004
+        private const val MENU_CHECK_UPDATES = 3005
     }
 }
