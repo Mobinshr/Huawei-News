@@ -913,11 +913,15 @@ class SettingsActivity : AppCompatActivity() {
     private fun confirmClearNews() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن خبرها")
-            .setMessage("همهٔ خبرهای ذخیره‌شده و ترجمه‌های محلی پاک شوند؟")
+            .setMessage("همهٔ خبرها و ترجمه‌های محلی، نشان‌شده‌ها و تاریخچهٔ مطالعه پاک شوند؟ این کار قابل بازگشت نیست؛ پیش از ادامه می‌توانی نسخهٔ پشتیبان بگیری.")
             .setNegativeButton("انصراف", null)
             .setPositiveButton("پاک کن") { _, _ ->
                 NewsStorage(this).clear()
-                Toast.makeText(this, "خبرهای ذخیره‌شده پاک شدند.", Toast.LENGTH_SHORT).show()
+                UserLibrary(this).apply {
+                    clearFavorites()
+                    clearHistory()
+                }
+                Toast.makeText(this, "خبرها، نشان‌شده‌ها و تاریخچه پاک شدند.", Toast.LENGTH_SHORT).show()
                 recreate()
             }
             .show()
