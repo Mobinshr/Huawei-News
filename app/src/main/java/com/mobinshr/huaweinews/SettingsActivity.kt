@@ -724,7 +724,19 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun ensureUpdateDialog(update: UpdateInfo): UpdateDialog {
         val active = updateDialog
-        if (active != null && active.isShowing) return     private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
+        if (active != null && active.isShowing) return active
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
+        return dialog
+    }
+
+    private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingUpdate = update
             ensureUpdateDialog(update).showPermissionRequired()
