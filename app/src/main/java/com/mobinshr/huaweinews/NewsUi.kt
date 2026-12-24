@@ -17,9 +17,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 object NewsUi {
     fun surfaceCard(context: Context, radiusDp: Int = 22): GradientDrawable =
         GradientDrawable().apply {
-            setColor(context.getColor(R.color.surface))
+            setColor(AppTheme.surfaceColor(context))
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 1), context.getColor(R.color.outline))
+            setStroke(dp(context, 1), AppTheme.outlineColor(context))
         }
 
     fun clickableCardBackground(context: Context, radiusDp: Int = 22): RippleDrawable =
@@ -45,7 +45,7 @@ object NewsUi {
 
     fun menuIconBackground(context: Context): GradientDrawable =
         GradientDrawable().apply {
-            setColor(context.getColor(R.color.blue_50))
+            setColor(AppTheme.accentSoftColor(context))
             cornerRadius = dp(context, 13).toFloat()
         }
 
@@ -96,7 +96,7 @@ object NewsUi {
         textView.textSize = 11f
         textView.includeFontPadding = false
         textView.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        textView.setTextColor(textView.context.getColor(R.color.blue_700))
+        textView.setTextColor(AppTheme.accentColor(textView.context))
         textView.setPadding(dp(textView.context, 9), dp(textView.context, 5),
             dp(textView.context, 9), dp(textView.context, 5))
         textView.background = tagBackground(textView.context)
@@ -106,7 +106,7 @@ object NewsUi {
     fun configureSystemBars(activity: Activity) {
         val isDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val barColor = activity.getColor(R.color.background)
+        val barColor = AppTheme.backgroundColor(activity)
         activity.window.statusBarColor = barColor
         activity.window.navigationBarColor = barColor
         WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
@@ -143,9 +143,9 @@ object NewsUi {
 
     private fun buttonBackground(context: Context, primary: Boolean): GradientDrawable =
         GradientDrawable().apply {
-            setColor(context.getColor(if (primary) R.color.blue_700 else R.color.blue_50))
+            setColor(if (primary) AppTheme.accentColor(context) else AppTheme.accentSoftColor(context))
             cornerRadius = dp(context, 16).toFloat()
-            if (!primary) setStroke(dp(context, 1), context.getColor(R.color.outline))
+            if (!primary) setStroke(dp(context, 1), AppTheme.outlineColor(context))
         }
 
     fun styleButton(button: Button, primary: Boolean) {
@@ -153,7 +153,7 @@ object NewsUi {
         button.isAllCaps = false
         button.textSize = 13f
         button.includeFontPadding = false
-        button.setTextColor(context.getColor(if (primary) R.color.white else R.color.text_primary))
+        button.setTextColor(if (primary) AppTheme.onAccentColor(context) else context.getColor(R.color.text_primary))
         button.backgroundTintList = null
         button.background = RippleDrawable(
             ColorStateList.valueOf(if (primary) 0x26FFFFFF else 0x18000000),
