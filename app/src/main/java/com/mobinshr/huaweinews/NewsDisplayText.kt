@@ -12,7 +12,7 @@ object NewsDisplayText {
     /** Remove embedded web addresses from the readable copy without altering the stored news item. */
     fun cleanForReading(text: String): String = text
         .replace(webLinkRegex, "")
-        .replace(spacesBeforePunctuationRegex, "$1")
+        .replace(spacesBeforePunctuationRegex) { match -> match.groupValues[1] }
         .replace(repeatedSpacesRegex, " ")
         .replace(repeatedBlankLinesRegex, "\n\n")
         .trim()
