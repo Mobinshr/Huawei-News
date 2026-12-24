@@ -23,6 +23,13 @@ class NewsTimestampParserTest {
     }
 
     @Test
+    fun convertsGregorianDateToJalali() {
+        assertEquals(JalaliDate(1405, 10, 3), JalaliCalendar.fromGregorian(2026, 12, 24))
+        assertEquals(JalaliDate(1405, 1, 1), JalaliCalendar.fromGregorian(2026, 3, 21))
+        assertEquals(JalaliDate(1403, 12, 30), JalaliCalendar.fromGregorian(2025, 3, 20))
+    }
+
+    @Test
     fun invalidOrMissingTimestampIsNotInvented() {
         assertNull(NewsTimestampParser.parse(""))
         assertNull(NewsTimestampParser.parse("not-a-date"))
