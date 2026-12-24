@@ -49,7 +49,11 @@ object BackupRestoreManager {
         val favoritesJson = backup.optJSONArray("favorites") ?: JSONArray()
         val historyJson = backup.optJSONArray("history") ?: JSONArray()
 
-        require(newsJson.length() <= 500) { "تعداد خبرهای فایل پشتیبان بیش از حد مجاز است." }
+        val maximumNewsRecords = UserLibrary.MAX_FAVORITES + UserLibrary.MAX_HISTORY +
+            (AppSettings.SAVED_NEWS_LIMITS.maxOrNull() ?: 200)
+        require(newsJson.length() <= maximumNewsRecords) {
+            "تعداد خبرهای فایل پشتیبان بیش از حد مجاز است."
+        }
         require(favoritesJson.length() <= UserLibrary.MAX_FAVORITES) {
             "تعداد نشان‌شده‌ها در فایل پشتیبان بیش از حد مجاز است."
         }
