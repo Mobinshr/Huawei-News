@@ -74,6 +74,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         scroll.addView(page)
         setContentView(scroll)
+        NewsUi.applySystemBarInsets(scroll, includeHorizontal = true)
 
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -86,14 +87,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         titleColumn.addView(TextView(this).apply {
             text = "تنظیمات"
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.stylePageTitle(this, 24f)
         })
         titleColumn.addView(TextView(this).apply {
             text = "شخصی‌سازی تجربهٔ خبرخوان"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(3), 0, 0)
         })
         toolbar.addView(titleColumn, LinearLayout.LayoutParams(0, dp(58), 1f))
@@ -187,6 +185,12 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(4))
         }
         translationSection.addView(translationModelStatusText)
+        addSwitchRow(
+            translationSection,
+            "آماده‌سازی ترجمه در صفحهٔ اصلی",
+            "فقط وقتی مدل فارسی از قبل دانلود شده باشد، چند خبر تازه در پس‌زمینه ترجمه می‌شوند؛ دانلود مدل یا ارسال متن به اینترنت انجام نمی‌شود.",
+            appSettings.automaticTranslation
+        ) { appSettings.automaticTranslation = it }
 
         translationModelProgress = ProgressBar(this).apply {
             isIndeterminate = true
@@ -287,15 +291,16 @@ class SettingsActivity : AppCompatActivity() {
         val storageSection = section(
             page,
             "حافظه و نگهداری",
-            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews +
-                " خبر ذخیره شده است.\nحجم تقریبی خبرها و ترجمه‌های محلی: " +
+            "مجموع " + storage.load().size + " خبر ذخیره شده است؛ سقف " +
+                appSettings.maxSavedNews + " خبر برای فهرست عادی است و خبرهای نشان‌شده/تاریخچه جداگانه حفظ می‌شوند." +
+                "\nحجم تقریبی خبرها و ترجمه‌های محلی: " +
                 formatBytes(storage.storedDataSizeBytes()) +
                 "؛ بدون احتساب مدل ترجمه و فایل‌های موقت."
         )
         addChoiceRow(
             storageSection,
             "سقف خبرهای ذخیره‌شده",
-            "با تغییر این مقدار، قدیمی‌ترین خبرهای مازاد حذف می‌شوند؛ تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
+            "قدیمی‌ترین خبرهای عادیِ مازاد حذف می‌شوند؛ خبرهای نشان‌شده و تاریخچه حفظ می‌شوند. تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
             AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
             AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
         ) { position ->
@@ -528,14 +533,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         container.addView(TextView(this).apply {
             text = title
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleRowTitle(this)
         })
         container.addView(TextView(this).apply {
             text = subtitle
-            textSize = 11f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 11f)
             setPadding(0, dp(3), 0, dp(2))
         })
         addChoiceSpinner(container, options, selectedIndex, onSelected)
@@ -585,14 +587,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         card.addView(TextView(this).apply {
             text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleSectionTitle(this)
         })
         card.addView(TextView(this).apply {
             text = subtitle
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(5), 0, dp(8))
         })
         parent.addView(card, LinearLayout.LayoutParams(
@@ -623,14 +622,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleRowTitle(this)
         })
         textColumn.addView(TextView(this).apply {
             text = subtitle
-            textSize = 11f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 11f)
             setPadding(0, dp(3), 0, 0)
         })
         val toggle = Switch(this).apply {
