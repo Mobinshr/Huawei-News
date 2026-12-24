@@ -30,8 +30,8 @@ class LibraryActivity : AppCompatActivity() {
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_FAVORITES
 
         list = ListView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
-            divider = ColorDrawable(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@LibraryActivity))
+            divider = ColorDrawable(AppTheme.backgroundColor(this@LibraryActivity))
             dividerHeight = dp(10)
             selector = ColorDrawable(Color.TRANSPARENT)
             clipToPadding = false
