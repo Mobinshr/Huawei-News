@@ -168,10 +168,7 @@ class MainActivity : AppCompatActivity() {
                 (convertView.tag as? NewsRowHolder) ?: createRowHolder()
             }
             val item = getItem(position)
-            holder.title.text = item.text.take(220) + if (item.text.length > 220) "…" else ""
-            holder.subtitle.text = item.translatedText?.take(170)
-                ?: "ترجمهٔ فارسی هنوز آماده نیست؛ برای خواندن خبر باز کن."
-            holder.publishedAt.text = "انتشار · " + item.publishedAt.ifBlank { "زمان نامشخص" }
+            holder.title.text = NewsDisplayText.preview(item, 220)
             holder.root.setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, NewsDetailActivity::class.java)
@@ -192,13 +189,6 @@ class MainActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
             }
-            val source = TextView(this@MainActivity).apply {
-                text = "HUAWEI CENTRAL"
-                textSize = 10f
-                letterSpacing = 0.08f
-                setTextColor(getColor(R.color.blue_700))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
             val title = TextView(this@MainActivity).apply {
                 textSize = 16f
                 maxLines = 3
@@ -208,31 +198,14 @@ class MainActivity : AppCompatActivity() {
                 setLineSpacing(dp(2).toFloat(), 1f)
                 setPadding(0, dp(9), 0, dp(6))
             }
-            val subtitle = TextView(this@MainActivity).apply {
-                textSize = 13f
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(getColor(R.color.text_secondary))
-                setLineSpacing(dp(2).toFloat(), 1f)
-            }
-            val publishedAt = TextView(this@MainActivity).apply {
-                textSize = 11f
-                setTextColor(getColor(R.color.blue_700))
-                setPadding(0, dp(11), 0, 0)
-            }
-            card.addView(source)
             card.addView(title)
-            card.addView(subtitle)
-            card.addView(publishedAt)
-            return NewsRowHolder(card, title, subtitle, publishedAt).also { card.tag = it }
+            return NewsRowHolder(card, title).also { card.tag = it }
         }
     }
 
     private data class NewsRowHolder(
         val root: LinearLayout,
-        val title: TextView,
-        val subtitle: TextView,
-        val publishedAt: TextView
+        val title: TextView
     )
 
     private fun checkForUpdates() {

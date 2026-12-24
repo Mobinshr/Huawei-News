@@ -14,9 +14,6 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 
 class LibraryActivity : AppCompatActivity() {
@@ -25,7 +22,6 @@ class LibraryActivity : AppCompatActivity() {
     private var mode: String = MODE_FAVORITES
     private var hasResumedOnce = false
     private val io = Executors.newSingleThreadExecutor()
-    private val dateFormat = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale("fa"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
@@ -165,13 +161,8 @@ class LibraryActivity : AppCompatActivity() {
             } else {
                 createRowHolder()
             }
-            val (item, viewedAt) = entries[position]
-            holder.title.text = item.text.take(180) + if (item.text.length > 180) "…" else ""
-            holder.meta.text = if (viewedAt > 0L) {
-                "مطالعه: " + dateFormat.format(Date(viewedAt))
-            } else {
-                item.publishedAt.ifBlank { "@HuaweiCentral" }
-            }
+            val (item, _) = entries[position]
+            holder.title.text = NewsDisplayText.preview(item, 180)
             holder.root.setOnClickListener {
                 startActivity(
                     Intent(this@LibraryActivity, NewsDetailActivity::class.java)
@@ -199,21 +190,14 @@ class LibraryActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.text_primary))
                 setLineSpacing(dp(2).toFloat(), 1f)
             }
-            val meta = TextView(this@LibraryActivity).apply {
-                textSize = 11f
-                setTextColor(getColor(R.color.blue_700))
-                setPadding(0, dp(10), 0, 0)
-            }
             card.addView(title)
-            card.addView(meta)
-            return LibraryRowHolder(card, title, meta).also { card.tag = it }
+            return LibraryRowHolder(card, title).also { card.tag = it }
         }
     }
 
     private data class LibraryRowHolder(
         val root: LinearLayout,
-        val title: TextView,
-        val meta: TextView
+        val title: TextView
     )
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
