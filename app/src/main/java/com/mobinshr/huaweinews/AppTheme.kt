@@ -43,7 +43,7 @@ object AppTheme {
         if (isOled(context)) Color.BLACK else context.getColor(R.color.background)
 
     fun surfaceColor(context: Context): Int =
-        if (isOled(context)) Color.rgb(9, 9, 9) else context.getColor(R.color.surface)
+        if (isOled(context)) Color.BLACK else context.getColor(R.color.surface)
 
     fun outlineColor(context: Context): Int =
         if (isOled(context)) Color.rgb(34, 34, 34) else context.getColor(R.color.outline)
