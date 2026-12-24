@@ -1,9 +1,8 @@
 package com.mobinshr.huaweinews
 
 /**
- * Applies the configured feed-cache limit without evicting items referenced by
- * bookmarks or reading history. The configured limit remains the number of
- * ordinary feed items; protected library items are retained in addition.
+ * Applies the regular feed-cache limit while retaining every article referenced
+ * by bookmarks or reading history in addition to the configured regular items.
  */
 internal object NewsRetention {
     fun retain(
@@ -14,14 +13,11 @@ internal object NewsRetention {
         require(maximumRegularItems >= 0) { "maximumRegularItems must not be negative" }
         if (items.isEmpty()) return emptyList()
 
-        val protectedCount = items.count { it.id in protectedIds }
-        val regularLimit = (maximumRegularItems - protectedCount).coerceAtLeast(0)
         var regularKept = 0
-
         return items.filter { item ->
             if (item.id in protectedIds) {
                 true
-            } else if (regularKept < regularLimit) {
+            } else if (regularKept < maximumRegularItems) {
                 regularKept++
                 true
             } else {
