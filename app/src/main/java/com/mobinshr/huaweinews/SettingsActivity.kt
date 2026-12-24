@@ -38,7 +38,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var updateManager: UpdateManager
     private lateinit var intervalContainer: LinearLayout
     private var pendingUpdate: UpdateInfo? = null
-    private var progressDialog: AlertDialog? = null
+    private var updateDialog: UpdateDialog? = null
     private lateinit var translationModelStatusText: TextView
     private lateinit var translationModelProgress: ProgressBar
     private lateinit var downloadTranslationModelButton: Button
@@ -711,18 +711,23 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showUpdateDialog(update: UpdateInfo) {
-        val notes = update.releaseNotes.takeIf { it.isNotBlank() } ?: "بهبود عملکرد و رفع اشکال‌ها"
-        AlertDialog.Builder(this)
-            .setTitle("نسخهٔ جدید " + update.version + " آماده است")
-            .setMessage(notes + "\n\nبرای نصب، تأیید نهایی را در پنجرهٔ نصب اندروید انجام بده.")
-            .setNegativeButton("بعداً", null)
-            .setPositiveButton("دانلود و نصب") { _, _ -> requestInstallPermissionOrDownload(update) }
-            .show()
+        updateDialog?.dismiss()
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
     }
 
-    private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
+    private fun ensureUpdateDialog(update: UpdateInfo): UpdateDialog {
+        val active = updateDialog
+        if (active != null && active.isShowing) return     private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingUpdate = update
+            ensureUpdateDialog(update).showPermissionRequired()
             startActivityForResult(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
                 REQUEST_INSTALL_PERMISSION
@@ -747,7 +752,9 @@ class SettingsActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
                 if (update != null) downloadUpdate(update)
             } else {
-                Toast.makeText(this, "اجازهٔ نصب از این برنامه داده نشد.", Toast.LENGTH_LONG).show()
+                val message = "اجازهٔ نصب از این برنامه داده نشد."
+                updateDialog?.showFailure(message)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == REQUEST_INSTALL_APK) {
             File(cacheDir, "updates/" + UpdateManager.APK_ASSET_NAME).delete()
@@ -832,29 +839,25 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun downloadUpdate(update: UpdateInfo) {
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            isIndeterminate = true
-        }
-        progressDialog = AlertDialog.Builder(this)
-            .setTitle("دریافت نسخهٔ " + update.version)
-            .setView(progress)
-            .setCancelable(false)
-            .create()
-        progressDialog?.show()
+        val dialog = ensureUpdateDialog(update)
+        dialog.showDownloading()
 
         updateManager.downloadAndVerify(
             update,
             onProgress = { value ->
-                progress.isIndeterminate = false
-                progress.progress = value
+                if (!isFinishing && !isDestroyed) dialog.updateProgress(value)
             },
             callback = { apk, error ->
-                progressDialog?.dismiss()
-                progressDialog = null
+                if (isFinishing || isDestroyed) {
+                    apk?.delete()
+                    return@downloadAndVerify
+                }
                 if (apk == null) {
-                    Toast.makeText(this, error ?: "دانلود به‌روزرسانی ناموفق بود.", Toast.LENGTH_LONG).show()
+                    val message = error ?: "دانلود به‌روزرسانی ناموفق بود."
+                    dialog.showFailure(message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 } else {
+                    dialog.showDownloadComplete()
                     installApk(apk)
                 }
             }
@@ -869,8 +872,11 @@ class SettingsActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }, REQUEST_INSTALL_APK)
+            updateDialog?.dismiss()
+            updateDialog = null
         } catch (_: Exception) {
             apk.delete()
+            updateDialog?.showFailure("باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.")
             Toast.makeText(this, "باز کردن نصب‌کنندهٔ اندروید ممکن نشد؛ فایل موقت پاک شد.", Toast.LENGTH_LONG).show()
         }
     }
@@ -926,6 +932,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        updateDialog?.dismiss()
+        updateDialog = null
         io.shutdown()
         updateManager.close()
         super.onDestroy()
