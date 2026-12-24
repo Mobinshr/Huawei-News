@@ -225,7 +225,7 @@ class NewsDetailActivity : AppCompatActivity() {
                         translationErrors.remove(item.id)
                     } else {
                         // Never expose source text or raw provider errors in the reader.
-                        translationErrors[item.id] = "ترجمه انجام نشد. اتصال اینترنت یا مدل فارسی را بررسی کن."
+                        translationErrors[item.id] = "برای دیدن ترجمه، مدل فارسی را از تنظیمات دانلود کن یا ترجمهٔ آنلاین جایگزین را فعال کن."
                     }
                     if (items.getOrNull(position)?.id == item.id) render()
                 }
