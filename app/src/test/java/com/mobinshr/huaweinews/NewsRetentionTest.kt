@@ -13,19 +13,19 @@ class NewsRetentionTest {
             protectedIds = setOf("2", "7")
         )
 
-        assertEquals(listOf("1", "2", "3", "4", "7"), retained.map { it.id })
+        assertEquals(listOf("1", "2", "3", "4", "5", "7"), retained.map { it.id })
     }
 
     @Test
     fun keepsAllProtectedItemsEvenWhenTheyExceedRegularLimit() {
-        val items = (1..5).map { item(it.toString()) }
+        val items = (1..8).map { item(it.toString()) }
         val retained = NewsRetention.retain(
             items = items,
             maximumRegularItems = 2,
             protectedIds = setOf("1", "2", "3", "4")
         )
 
-        assertEquals(listOf("1", "2", "3", "4"), retained.map { it.id })
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), retained.map { it.id })
     }
 
     @Test
