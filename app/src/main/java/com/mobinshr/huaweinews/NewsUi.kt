@@ -22,6 +22,18 @@ object NewsUi {
             setStroke(dp(context, 1), context.getColor(R.color.outline))
         }
 
+    fun menuRowBackground(context: Context): RippleDrawable {
+        val shape = GradientDrawable().apply {
+            setColor(context.getColor(R.color.surface))
+            cornerRadius = dp(context, 14).toFloat()
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(0x16000000),
+            shape,
+            null
+        )
+    }
+
     fun menuIconBackground(context: Context): GradientDrawable =
         GradientDrawable().apply {
             setColor(context.getColor(R.color.blue_50))
