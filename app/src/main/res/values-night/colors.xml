@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#0E1219</color>
-    <color name="surface">#171D27</color>
-    <color name="outline">#2A3442</color>
+    <color name="background">#0B1017</color>
+    <color name="surface">#151C26</color>
+    <color name="outline">#2B3544</color>
     <color name="text_primary">#F2F4F7</color>
     <color name="text_secondary">#A6B0BF</color>
     <color name="text_hint">#7F8B9B</color>

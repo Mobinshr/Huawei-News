@@ -182,21 +182,32 @@ class LibraryActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
             }
+            val eyebrow = TextView(this@LibraryActivity).apply {
+                text = if (mode == MODE_HISTORY) "مطالعه‌شده" else "نشان‌شده"
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.blue_700))
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = NewsUi.tagBackground(this@LibraryActivity)
+            }
+            card.addView(eyebrow)
             val title = TextView(this@LibraryActivity).apply {
                 textSize = 16f
                 maxLines = 4
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.text_primary))
-                setLineSpacing(dp(2).toFloat(), 1f)
+                setLineSpacing(dp(3).toFloat(), 1.04f)
+                setPadding(0, dp(10), 0, 0)
             }
             card.addView(title)
-            return LibraryRowHolder(card, title).also { card.tag = it }
+            return LibraryRowHolder(card, eyebrow, title).also { card.tag = it }
         }
     }
 
     private data class LibraryRowHolder(
         val root: LinearLayout,
+        val eyebrow: TextView,
         val title: TextView
     )
 

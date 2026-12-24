@@ -6,9 +6,9 @@
     android:background="@color/background"
     android:clipToPadding="false"
     android:divider="@android:color/transparent"
-    android:dividerHeight="10dp"
+    android:dividerHeight="12dp"
     android:listSelector="@android:color/transparent"
     android:paddingStart="18dp"
     android:paddingEnd="18dp"
-    android:paddingBottom="24dp"
+    android:paddingBottom="28dp"
     android:scrollbars="vertical" />
