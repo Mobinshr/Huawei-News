@@ -200,7 +200,63 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 MENU_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
                 MENU_FAVORITES -> openLibrary(LibraryActivity.MODE_FAVORITES)
-                MENU_HISTORY -> openLibrary(LibraryActivi    private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
+                MENU_HISTORY -> openLibrary(LibraryActivity.MODE_HISTORY)
+                MENU_REFRESH -> refreshNews()
+                MENU_CHECK_UPDATES -> checkForUpdates(showInformation = true)
+                else -> return@setOnMenuItemClickListener false
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun openLibrary(mode: String) {
+        startActivity(
+            Intent(this, LibraryActivity::class.java)
+                .putExtra(LibraryActivity.EXTRA_MODE, mode)
+        )
+    }
+
+    private fun checkForUpdates(showInformation: Boolean = false) {
+        updateManager.checkForUpdate { update, error ->
+            if (isFinishing || isDestroyed) return@checkForUpdate
+            when {
+                update != null -> showUpdateDialog(update)
+                showInformation && error != null ->
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                showInformation ->
+                    Toast.makeText(this, "برنامه به‌روز است.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showUpdateDialog(update: UpdateInfo) {
+        updateDialog?.dismiss()
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
+    }
+
+    private fun ensureUpdateDialog(update: UpdateInfo): UpdateDialog {
+        val active = updateDialog
+        if (active != null && active.isShowing) return active
+        val dialog = UpdateDialog(this, update) {
+            requestInstallPermissionOrDownload(update)
+        }
+        updateDialog = dialog
+        dialog.setOnDismissListener {
+            if (updateDialog === dialog) updateDialog = null
+        }
+        dialog.show()
+        return dialog
+    }
+
+    private fun requestInstallPermissionOrDownload(update: UpdateInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingUpdate = update
             ensureUpdateDialog(update).showPermissionRequired()
