@@ -26,6 +26,7 @@ class LibraryActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
+        NewsUi.configureSystemBars(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_FAVORITES
 
         list = ListView(this).apply {
