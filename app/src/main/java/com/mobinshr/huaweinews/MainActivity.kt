@@ -8,13 +8,17 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.Gravity
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.PopupWindow
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
-import android.widget.PopupMenu
 import androidx.core.content.FileProvider
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -45,12 +49,8 @@ class MainActivity : AppCompatActivity() {
         newsContainer = findViewById(R.id.newsContainer)
         val headerView = layoutInflater.inflate(R.layout.header_main, newsContainer, false)
         emptyPanel = headerView.findViewById(R.id.emptyPanel)
-        headerView.findViewById<Button>(R.id.buttonSettings).apply {
-            NewsUi.styleButton(this, primary = false)
-            text = "⚙"
-            textSize = 19f
-            setPadding(0, 0, 0, 0)
-            contentDescription = "منوی برنامه"
+        headerView.findViewById<ImageButton>(R.id.buttonSettings).apply {
+            contentDescription = "دسترسی سریع"
             setOnClickListener { showHomeMenu(this) }
         }
         newsContainer.addHeaderView(headerView, null, false)
@@ -170,44 +170,129 @@ class MainActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
             }
+            val eyebrow = TextView(this@MainActivity).apply {
+                text = "اخبار هواوی"
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.blue_700))
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = NewsUi.tagBackground(this@MainActivity)
+            }
+            card.addView(eyebrow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
             val title = TextView(this@MainActivity).apply {
                 textSize = 16f
-                maxLines = 3
+                maxLines = 4
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(getColor(R.color.text_primary))
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setLineSpacing(dp(2).toFloat(), 1f)
-                setPadding(0, dp(9), 0, dp(6))
+                setLineSpacing(dp(3).toFloat(), 1.04f)
+                setPadding(0, dp(10), 0, dp(2))
             }
             card.addView(title)
-            return NewsRowHolder(card, title).also { card.tag = it }
+            return NewsRowHolder(card, eyebrow, title).also { card.tag = it }
         }
     }
 
     private data class NewsRowHolder(
         val root: LinearLayout,
+        val eyebrow: TextView,
         val title: TextView
     )
 
     private fun showHomeMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, MENU_SETTINGS, 0, "تنظیمات")
-        popup.menu.add(0, MENU_FAVORITES, 1, "نشان‌شده‌ها")
-        popup.menu.add(0, MENU_HISTORY, 2, "تاریخچهٔ مطالعه")
-        popup.menu.add(0, MENU_REFRESH, 3, "تازه‌سازی خبرها")
-        popup.menu.add(0, MENU_CHECK_UPDATES, 4, "بررسی به‌روزرسانی")
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                MENU_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
-                MENU_FAVORITES -> openLibrary(LibraryActivity.MODE_FAVORITES)
-                MENU_HISTORY -> openLibrary(LibraryActivity.MODE_HISTORY)
-                MENU_REFRESH -> refreshNews()
-                MENU_CHECK_UPDATES -> checkForUpdates(showInformation = true)
-                else -> return@setOnMenuItemClickListener false
-            }
-            true
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = NewsUi.popupPanel(this@MainActivity)
         }
-        popup.show()
+
+        panel.addView(TextView(this).apply {
+            text = "دسترسی سریع"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_primary))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        })
+        panel.addView(TextView(this).apply {
+            text = "بخش موردنظرت را انتخاب کن"
+            textSize = 11f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(dp(4), dp(3), dp(4), dp(9))
+        })
+
+        val popup = PopupWindow(
+            panel,
+            dp(232),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(14).toFloat()
+        }
+
+        addMenuAction(panel, "تنظیمات", "⚙") {
+            popup.dismiss()
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        addMenuAction(panel, "نشان‌شده‌ها", "★") {
+            popup.dismiss()
+            openLibrary(LibraryActivity.MODE_FAVORITES)
+        }
+        addMenuAction(panel, "تاریخچهٔ مطالعه", "◷") {
+            popup.dismiss()
+            openLibrary(LibraryActivity.MODE_HISTORY)
+        }
+        addMenuAction(panel, "تازه‌سازی خبرها", "↻") {
+            popup.dismiss()
+            refreshNews()
+        }
+        addMenuAction(panel, "بررسی به‌روزرسانی", "⇧") {
+            popup.dismiss()
+            checkForUpdates(showInformation = true)
+        }
+
+        popup.showAsDropDown(anchor, -dp(184), dp(6))
+    }
+
+    private fun addMenuAction(
+        parent: LinearLayout,
+        title: String,
+        symbol: String,
+        action: () -> Unit
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = NewsUi.surfaceCard(this@MainActivity, 14)
+            setOnClickListener { action() }
+        }
+        val icon = TextView(this).apply {
+            text = symbol
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.blue_700))
+            background = NewsUi.menuIconBackground(this@MainActivity)
+        }
+        row.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)))
+        row.addView(TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(dp(11), 0, dp(4), 0)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(4) })
     }
 
     private fun openLibrary(mode: String) {
