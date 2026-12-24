@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
             hasResumedOnce = true
             return
         }
+        previewModelUnavailable = false
         if (::repository.isInitialized) {
             io.execute {
                 val cached = repository.cached()
