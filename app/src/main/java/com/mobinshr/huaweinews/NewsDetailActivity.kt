@@ -54,7 +54,7 @@ class NewsDetailActivity : AppCompatActivity() {
         }
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@NewsDetailActivity))
             isFillViewport = true
         }
         content = LinearLayout(this).apply {
