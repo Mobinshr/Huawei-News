@@ -133,6 +133,18 @@ class NewsDetailActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         content.addView(actions, matchWidth())
 
+        content.addView(TextView(this).apply {
+            text = "خبر هواوی"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.blue_700))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = NewsUi.tagBackground(this@NewsDetailActivity)
+        }, matchWidth().apply {
+            topMargin = dp(14)
+            bottomMargin = dp(10)
+        })
+
         val imageNetworkIsUnmetered = if (appSettings.imagesOnUnmeteredOnly) {
             NetworkPolicy.isCurrentNetworkUnmetered(this)
         } else {
@@ -238,8 +250,8 @@ class NewsDetailActivity : AppCompatActivity() {
         textSize = appSettings.articleFontSizeSp.toFloat()
         setTextColor(getColor(R.color.text_primary))
         setLineSpacing(dp(5).toFloat(), 1f)
-        setPadding(dp(18), dp(18), dp(18), dp(18))
-        background = NewsUi.surfaceCard(this@NewsDetailActivity, 18)
+        setPadding(dp(20), dp(20), dp(20), dp(20))
+        background = NewsUi.surfaceCard(this@NewsDetailActivity, 22)
         setTextIsSelectable(true)
     }
 
