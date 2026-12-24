@@ -55,14 +55,25 @@ class NewsStorage(context: Context) {
         previousItems.forEach { old ->
             if (!merged.containsKey(old.id)) merged[old.id] = old
         }
-        val result = merged.values.take(AppSettings(appContext).maxSavedNews)
+        val result = NewsRetention.retain(
+            merged.values.toList(),
+            AppSettings(appContext).maxSavedNews,
+            UserLibrary(appContext).protectedNewsIds()
+        )
         save(result)
         return result
     }
 
+    private fun retainWithinLimit(items: List<NewsItem>): List<NewsItem> =
+        NewsRetention.retain(
+            items,
+            AppSettings(appContext).maxSavedNews,
+            UserLibrary(appContext).protectedNewsIds()
+        )
+
     @Synchronized
     fun save(items: List<NewsItem>) {
-        val savedItems = items.take(AppSettings(appContext).maxSavedNews).toList()
+        val savedItems = retainWithinLimit(items)
         val array = JSONArray()
         savedItems.forEach { array.put(it.toJson()) }
         synchronized(CACHE_LOCK) {
@@ -74,7 +85,7 @@ class NewsStorage(context: Context) {
     @Synchronized
     fun enforceLimit(): Int {
         val current = load()
-        val limited = current.take(AppSettings(appContext).maxSavedNews)
+        val limited = retainWithinLimit(current)
         if (limited.size != current.size) save(limited)
         return limited.size
     }
