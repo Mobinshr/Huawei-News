@@ -98,6 +98,16 @@ class AppSettings(context: Context) {
             preferences.edit().putInt("theme_mode", value.takeIf { it in THEME_MODES } ?: THEME_SYSTEM).apply()
         }
 
+    /** Accent palette used across cards, buttons, chips and system bars. */
+    var accentPalette: Int
+        get() = preferences.getInt("accent_palette", ACCENT_PINK)
+            .takeIf { it in ACCENT_PALETTES } ?: ACCENT_PINK
+        set(value) {
+            preferences.edit()
+                .putInt("accent_palette", value.takeIf { it in ACCENT_PALETTES } ?: ACCENT_PINK)
+                .apply()
+        }
+
     fun exportPreferences(): org.json.JSONObject = org.json.JSONObject().apply {
         preferences.all.forEach { (key, value) ->
             if (key in BACKUP_KEYS && (value is Boolean || value is Int || value is String)) {
@@ -137,13 +147,20 @@ class AppSettings(context: Context) {
         const val THEME_DARK = 2
         val THEME_MODES = listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
 
+        const val ACCENT_PINK = 0
+        const val ACCENT_BLUE = 1
+        const val ACCENT_PURPLE = 2
+        const val ACCENT_OLED = 3
+        val ACCENT_PALETTES = listOf(ACCENT_PINK, ACCENT_BLUE, ACCENT_PURPLE, ACCENT_OLED)
+
         private val BACKUP_KEYS = setOf(
             "refresh_on_open", "automatic_sync", "sync_interval_hours",
             "sync_on_unmetered_network", "max_saved_news", "home_news_limit",
             "newest_first", "automatic_translation", "online_translation_fallback",
             "online_translation_unmetered_only", "article_font_size_sp",
             "show_original_text", "show_news_images", "images_on_unmetered_only",
-            "keep_screen_on_while_reading", "automatic_update_check", "theme_mode"
+            "keep_screen_on_while_reading", "automatic_update_check", "theme_mode",
+            "accent_palette"
         )
     }
 }
