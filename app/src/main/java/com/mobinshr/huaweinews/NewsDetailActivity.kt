@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -111,10 +112,9 @@ class NewsDetailActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val favoriteButton = TextView(this).apply {
-            gravity = Gravity.CENTER
-            textSize = 21f
-            includeFontPadding = false
+        val favoriteButton = ImageButton(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            setPadding(dp(11), dp(11), dp(11), dp(11))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -122,9 +122,9 @@ class NewsDetailActivity : AppCompatActivity() {
             }
         }
         styleFavoriteButton(favoriteButton, userLibrary.isFavorite(item.id))
-        actions.addView(favoriteButton, LinearLayout.LayoutParams(dp(42), dp(42)))
+        actions.addView(favoriteButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         actions.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
-        actions.addView(createBackIconButton(), LinearLayout.LayoutParams(dp(42), dp(42)))
+        actions.addView(createBackIconButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
         content.addView(actions, matchWidth())
 
         content.addView(TextView(this).apply {
@@ -211,7 +211,7 @@ class NewsDetailActivity : AppCompatActivity() {
             loadedImageUrl = null
         }
 
-        val translated = item.translatedText?.trim().orEmpty()
+        val translated = NewsDisplayText.cleanForReading(item.translatedText.orEmpty())
         if (translated.isNotEmpty()) {
             content.addView(bodyText(translated), matchWidth())
         } else {
@@ -248,51 +248,61 @@ class NewsDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun styleFavoriteButton(button: TextView, selected: Boolean) {
-        val fill = when {
-            selected && AppTheme.isOled(this) -> Color.rgb(42, 42, 42)
-            selected -> AppTheme.accentColor(this)
-            else -> AppTheme.accentSoftColor(this)
-        }
+    private fun toolButtonBackground(fillColor: Int): RippleDrawable {
         val shape = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(fill)
-            if (!selected) setStroke(dp(1), AppTheme.outlineColor(this@NewsDetailActivity))
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(16).toFloat()
+            setColor(fillColor)
+            setStroke(dp(1), AppTheme.outlineColor(this@NewsDetailActivity))
         }
-        button.background = RippleDrawable(
-            ColorStateList.valueOf(Color.argb(36, 255, 255, 255)),
+        return RippleDrawable(
+            ColorStateList.valueOf(Color.argb(34, 255, 255, 255)),
             shape,
             null
         )
-        button.text = if (selected) "★" else "☆"
-        button.setTextColor(if (selected) Color.WHITE else AppTheme.accentColor(this))
-        button.contentDescription = if (selected) "حذف از نشان‌شده‌ها" else "افزودن به نشان‌شده‌ها"
-        button.isSelected = selected
     }
 
-    private fun createBackIconButton(): TextView = TextView(this).apply {
-        text = "→"
-        textSize = 22f
-        includeFontPadding = false
-        gravity = Gravity.CENTER
-        contentDescription = "بازگشت"
-        setTextColor(getColor(R.color.text_primary))
-        background = RippleDrawable(
-            ColorStateList.valueOf(Color.argb(24, 255, 255, 255)),
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(AppTheme.accentSoftColor(this@NewsDetailActivity))
-                setStroke(dp(1), AppTheme.outlineColor(this@NewsDetailActivity))
-            },
-            null
+    private fun styleFavoriteButton(button: ImageButton, selected: Boolean) {
+        val fill = when {
+            selected && AppTheme.isOled(this) -> Color.rgb(42, 42, 42)
+            selected -> AppTheme.accentColor(this)
+            else -> AppTheme.surfaceColor(this)
+        }
+        button.setImageResource(
+            if (selected) R.drawable.ic_star_filled else R.drawable.ic_star_outline
         )
+        button.imageTintList = ColorStateList.valueOf(
+            if (selected) Color.WHITE else AppTheme.accentColor(this)
+        )
+        button.background = toolButtonBackground(fill)
+        button.contentDescription = if (selected) {
+            "حذف از نشان‌شده‌ها"
+        } else {
+            "افزودن به نشان‌شده‌ها"
+        }
+        button.isSelected = selected
+        button.elevation = dp(2).toFloat()
+    }
+
+    private fun createBackIconButton(): ImageButton = ImageButton(this).apply {
+        setImageResource(R.drawable.ic_arrow_back)
+        imageTintList = ColorStateList.valueOf(AppTheme.accentColor(this@NewsDetailActivity))
+        scaleType = ImageView.ScaleType.CENTER
+        setPadding(dp(11), dp(11), dp(11), dp(11))
+        contentDescription = "بازگشت"
+        background = toolButtonBackground(AppTheme.accentSoftColor(this@NewsDetailActivity))
         isClickable = true
         isFocusable = true
+        elevation = dp(2).toFloat()
         setOnClickListener { finish() }
     }
 
     private fun bodyText(text: String) = TextView(this).apply {
         this.text = text
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        textDirection = View.TEXT_DIRECTION_RTL
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        gravity = Gravity.TOP or Gravity.START
         textSize = appSettings.articleFontSizeSp.toFloat()
         setTextColor(getColor(R.color.text_primary))
         setLineSpacing(dp(5).toFloat(), 1f)
