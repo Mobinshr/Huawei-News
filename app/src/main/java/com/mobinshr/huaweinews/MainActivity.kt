@@ -38,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private var previewTranslator: TranslationEngine? = null
     private var previewModelCheckInProgress = false
     private var previewModelUnavailable = false
+    private var previewTranslationGeneration = 0
     private val previewTranslationAttempts = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // Recreate the checker after returning from settings so model deletions are observed.
+        previewTranslationGeneration++
         previewTranslator?.close()
         previewTranslator = null
         previewModelCheckInProgress = false
@@ -451,7 +453,9 @@ class MainActivity : AppCompatActivity() {
         val engine = previewTranslator ?: TranslationEngine(applicationContext).also {
             previewTranslator = it
         }
+        val generation = previewTranslationGeneration
         engine.isPersianModelDownloaded { downloaded ->
+            if (generation != previewTranslationGeneration) return@isPersianModelDownloaded
             previewModelCheckInProgress = false
             if (isFinishing || isDestroyed) return@isPersianModelDownloaded
             if (!downloaded) {
@@ -463,6 +467,7 @@ class MainActivity : AppCompatActivity() {
             pending.forEach { item ->
                 previewTranslationAttempts.add(item.id)
                 engine.translate(item.text, allowOnlineFallback = false) { translated, _ ->
+                    if (generation != previewTranslationGeneration) return@translate
                     if (isFinishing || isDestroyed) return@translate
                     if (!translated.isNullOrBlank()) {
                         NewsStorage(applicationContext).saveTranslation(item.id, translated)
@@ -481,6 +486,7 @@ class MainActivity : AppCompatActivity() {
         updateDialog?.dismiss()
         updateDialog = null
         io.shutdown()
+        previewTranslationGeneration++
         previewTranslator?.close()
         previewTranslator = null
         updateManager.close()
