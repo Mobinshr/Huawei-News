@@ -72,10 +72,11 @@ object AppTheme {
     fun accentBadgeBackground(context: Context): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                accentColor(context),
-                if (isOled(context)) Color.rgb(46, 46, 46) else accentColor(context)
-            )
+            if (isOled(context)) {
+                intArrayOf(Color.rgb(42, 42, 42), Color.rgb(18, 18, 18))
+            } else {
+                intArrayOf(accentColor(context), accentColor(context))
+            }
         ).apply {
             cornerRadius = 16f * context.resources.displayMetrics.density
         }
