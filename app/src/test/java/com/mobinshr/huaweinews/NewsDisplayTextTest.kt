@@ -1,6 +1,7 @@
 package com.mobinshr.huaweinews
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class NewsDisplayTextTest {
@@ -41,5 +42,37 @@ class NewsDisplayTextTest {
         )
 
         assertEquals("الف ب پ…", NewsDisplayText.preview(item, 7))
+    }
+
+    @Test
+    fun removesEmbeddedHttpAndWwwLinksFromReadableText() {
+        val cleaned = NewsDisplayText.cleanForReading(
+            "مشخصات گوشی هواوی، برای اطلاعات بیشتر https://example.com/news/123 و www.example.org را ببین."
+        )
+
+        assertEquals("مشخصات گوشی هواوی، برای اطلاعات بیشتر و را ببین.", cleaned)
+        assertFalse(cleaned.contains("http", ignoreCase = true))
+    }
+
+    @Test
+    fun keepsSentencePunctuationAfterRemovingTrailingLink() {
+        val cleaned = NewsDisplayText.cleanForReading(
+            "جزئیات بیشتر در https://example.com/article."
+        )
+
+        assertEquals("جزئیات بیشتر در.", cleaned)
+    }
+
+    @Test
+    fun feedPreviewDoesNotExposeLinksEmbeddedInTranslation() {
+        val item = NewsItem(
+            id = "4",
+            text = "English source",
+            postUrl = "https://t.me/HuaweiCentral/4",
+            publishedAt = "",
+            translatedText = "خبر تازهٔ هواوی https://example.com/article"
+        )
+
+        assertEquals("خبر تازهٔ هواوی", NewsDisplayText.preview(item, 180))
     }
 }
