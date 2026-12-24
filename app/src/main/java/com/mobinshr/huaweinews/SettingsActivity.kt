@@ -271,7 +271,11 @@ class SettingsActivity : AppCompatActivity() {
         addChoiceRow(
             readingSection,
             "پوستهٔ برنامه",
-            "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی.",
+            if (appSettings.accentPalette == AppSettings.ACCENT_OLED) {
+                "در حالت مشکی OLED، ظاهر تاریک و پس‌زمینهٔ مشکی خالص فعال است؛ با انتخاب رنگ دیگری حالت روشن/تاریک دلخواهت اعمال می‌شود."
+            } else {
+                "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی."
+            },
             listOf("هماهنگ با گوشی", "روشن", "تاریک"),
             AppSettings.THEME_MODES.indexOf(appSettings.themeMode).coerceAtLeast(0)
         ) { position ->
