@@ -1,10 +1,12 @@
 package com.mobinshr.huaweinews
 
-import android.app.Activity
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -13,7 +15,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import java.io.BufferedInputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -104,44 +105,26 @@ class NewsDetailActivity : AppCompatActivity() {
             lastRecordedNewsId = item.id
         }
 
-        // Keep only essential controls; article text itself is always Persian-only.
+        // Compact RTL toolbar: favorite on the right, back arrow on the left.
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(Button(this).apply {
-            text = "بازگشت"
-            NewsUi.styleButton(this, primary = false)
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3)
-            marginEnd = dp(3)
-        })
-        actions.addView(Button(this).apply {
-            text = if (userLibrary.isFavorite(item.id)) "★ نشان‌شده" else "☆ نشان‌کردن"
+        val favoriteButton = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 21f
+            includeFontPadding = false
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
-                val added = userLibrary.toggleFavorite(item.id)
-                text = if (added) "★ نشان‌شده" else "☆ نشان‌کردن"
-                Toast.makeText(
-                    this@NewsDetailActivity,
-                    if (added) "خبر به نشان‌شده‌ها اضافه شد." else "خبر از نشان‌شده‌ها حذف شد.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                styleFavoriteButton(this, userLibrary.toggleFavorite(item.id))
             }
-            NewsUi.styleButton(this, primary = true)
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3)
-            marginEnd = dp(3)
-        })
-        actions.addView(Button(this).apply {
-            text = "اشتراک"
-            NewsUi.styleButton(this, primary = false)
-            setOnClickListener { shareCurrentNews(item) }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3)
-            marginEnd = dp(3)
-        })
+        }
+        styleFavoriteButton(favoriteButton, userLibrary.isFavorite(item.id))
+        actions.addView(favoriteButton, LinearLayout.LayoutParams(dp(42), dp(42)))
+        actions.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
+        actions.addView(createBackIconButton(), LinearLayout.LayoutParams(dp(42), dp(42)))
         content.addView(actions, matchWidth())
 
         content.addView(TextView(this).apply {
@@ -256,6 +239,49 @@ class NewsDetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun styleFavoriteButton(button: TextView, selected: Boolean) {
+        val fill = when {
+            selected && AppTheme.isOled(this) -> Color.rgb(42, 42, 42)
+            selected -> AppTheme.accentColor(this)
+            else -> AppTheme.accentSoftColor(this)
+        }
+        val shape = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            if (!selected) setStroke(dp(1), AppTheme.outlineColor(this@NewsDetailActivity))
+        }
+        button.background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(36, 255, 255, 255)),
+            shape,
+            null
+        )
+        button.text = if (selected) "★" else "☆"
+        button.setTextColor(if (selected) Color.WHITE else AppTheme.accentColor(this))
+        button.contentDescription = if (selected) "حذف از نشان‌شده‌ها" else "افزودن به نشان‌شده‌ها"
+        button.isSelected = selected
+    }
+
+    private fun createBackIconButton(): TextView = TextView(this).apply {
+        text = "→"
+        textSize = 22f
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        contentDescription = "بازگشت"
+        setTextColor(getColor(R.color.text_primary))
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(24, 255, 255, 255)),
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(AppTheme.accentSoftColor(this@NewsDetailActivity))
+                setStroke(dp(1), AppTheme.outlineColor(this@NewsDetailActivity))
+            },
+            null
+        )
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { finish() }
+    }
+
     private fun bodyText(text: String) = TextView(this).apply {
         this.text = text
         textSize = appSettings.articleFontSizeSp.toFloat()
@@ -264,20 +290,6 @@ class NewsDetailActivity : AppCompatActivity() {
         setPadding(dp(20), dp(20), dp(20), dp(20))
         background = NewsUi.surfaceCard(this@NewsDetailActivity, 22)
         setTextIsSelectable(true)
-    }
-
-    private fun shareCurrentNews(item: NewsItem) {
-        val translated = item.translatedText?.takeIf { it.isNotBlank() }
-        if (translated == null) {
-            Toast.makeText(this, "ترجمه هنوز آماده نیست.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "ترجمهٔ خبر هواوی")
-            putExtra(Intent.EXTRA_TEXT, translated)
-        }
-        startActivity(Intent.createChooser(intent, "اشتراک‌گذاری ترجمه"))
     }
 
     /**
