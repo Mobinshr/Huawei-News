@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
     private var updateDialog: UpdateDialog? = null
     private var refreshInProgress = false
     private var hasResumedOnce = false
+    private var displayedAccentPalette = AppSettings.ACCENT_PINK
+    private var displayedThemeMode = AppSettings.THEME_SYSTEM
     private var previewTranslator: TranslationEngine? = null
     private var previewModelCheckInProgress = false
     private var previewModelUnavailable = false
@@ -88,6 +90,19 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!hasResumedOnce) {
             hasResumedOnce = true
+            val initialSettings = AppSettings(this)
+            displayedAccentPalette = initialSettings.accentPalette
+            displayedThemeMode = initialSettings.themeMode
+            return
+        }
+        val currentSettings = AppSettings(this)
+        if (displayedAccentPalette != currentSettings.accentPalette ||
+            displayedThemeMode != currentSettings.themeMode
+        ) {
+            displayedAccentPalette = currentSettings.accentPalette
+            displayedThemeMode = currentSettings.themeMode
+            AppTheme.apply(this)
+            recreate()
             return
         }
         // Recreate the checker after returning from settings so model deletions are observed.
