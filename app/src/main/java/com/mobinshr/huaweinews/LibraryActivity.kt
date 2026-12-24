@@ -26,11 +26,12 @@ class LibraryActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
+        NewsUi.configureSystemBars(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_FAVORITES
 
         list = ListView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
-            divider = ColorDrawable(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@LibraryActivity))
+            divider = ColorDrawable(AppTheme.backgroundColor(this@LibraryActivity))
             dividerHeight = dp(10)
             selector = ColorDrawable(Color.TRANSPARENT)
             clipToPadding = false
@@ -49,9 +50,7 @@ class LibraryActivity : AppCompatActivity() {
         }
         titleRow.addView(TextView(this).apply {
             text = if (mode == MODE_HISTORY) "تاریخچهٔ مطالعه" else "خبرهای نشان‌شده"
-            textSize = 23f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.stylePageTitle(this, 23f)
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
         titleRow.addView(Button(this).apply {
             text = "بازگشت"
@@ -61,8 +60,7 @@ class LibraryActivity : AppCompatActivity() {
         header.addView(titleRow)
         header.addView(TextView(this).apply {
             text = "کتابخانهٔ شخصی خبرها"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(2), 0, dp(10))
         })
 
@@ -72,8 +70,7 @@ class LibraryActivity : AppCompatActivity() {
             } else {
                 "خبرهایی که برای مراجعهٔ دوباره نشان کرده‌ای."
             }
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(2), 0, dp(12))
         })
 
@@ -93,6 +90,7 @@ class LibraryActivity : AppCompatActivity() {
         adapter = LibraryAdapter()
         list.adapter = adapter
         setContentView(list)
+        NewsUi.applySystemBarInsets(list, includeHorizontal = true)
         renderItems()
     }
 
@@ -177,27 +175,18 @@ class LibraryActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(dp(17), dp(16), dp(17), dp(16))
-                background = NewsUi.surfaceCard(this@LibraryActivity, 20)
+                background = NewsUi.clickableCardBackground(this@LibraryActivity, 22)
                 elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
             }
             val eyebrow = TextView(this@LibraryActivity).apply {
                 text = if (mode == MODE_HISTORY) "مطالعه‌شده" else "نشان‌شده"
-                textSize = 11f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.blue_700))
-                setPadding(dp(9), dp(5), dp(9), dp(5))
-                background = NewsUi.tagBackground(this@LibraryActivity)
+                NewsUi.styleTag(this)
             }
             card.addView(eyebrow)
             val title = TextView(this@LibraryActivity).apply {
-                textSize = 16f
-                maxLines = 4
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.text_primary))
-                setLineSpacing(dp(3).toFloat(), 1.04f)
+                NewsUi.styleNewsHeadline(this, 16f)
                 setPadding(0, dp(10), 0, 0)
             }
             card.addView(title)

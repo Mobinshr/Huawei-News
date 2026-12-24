@@ -49,8 +49,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = getColor(R.color.navy_950)
-        window.navigationBarColor = getColor(R.color.navy_950)
+        NewsUi.configureSystemBars(this)
 
         appSettings = AppSettings(this)
         updateManager = UpdateManager(this)
@@ -64,7 +63,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun buildSettingsPage() {
         val scroll = android.widget.ScrollView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@SettingsActivity))
             isFillViewport = true
         }
         val page = LinearLayout(this).apply {
@@ -74,6 +73,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         scroll.addView(page)
         setContentView(scroll)
+        NewsUi.applySystemBarInsets(scroll, includeHorizontal = true)
 
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -86,14 +86,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         titleColumn.addView(TextView(this).apply {
             text = "تنظیمات"
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.stylePageTitle(this, 24f)
         })
         titleColumn.addView(TextView(this).apply {
             text = "شخصی‌سازی تجربهٔ خبرخوان"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(3), 0, 0)
         })
         toolbar.addView(titleColumn, LinearLayout.LayoutParams(0, dp(58), 1f))
@@ -187,6 +184,12 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(4))
         }
         translationSection.addView(translationModelStatusText)
+        addSwitchRow(
+            translationSection,
+            "آماده‌سازی ترجمه در صفحهٔ اصلی",
+            "فقط وقتی مدل فارسی از قبل دانلود شده باشد، چند خبر تازه در پس‌زمینه ترجمه می‌شوند؛ دانلود مدل یا ارسال متن به اینترنت انجام نمی‌شود.",
+            appSettings.automaticTranslation
+        ) { appSettings.automaticTranslation = it }
 
         translationModelProgress = ProgressBar(this).apply {
             isIndeterminate = true
@@ -268,7 +271,11 @@ class SettingsActivity : AppCompatActivity() {
         addChoiceRow(
             readingSection,
             "پوستهٔ برنامه",
-            "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی.",
+            if (appSettings.accentPalette == AppSettings.ACCENT_OLED) {
+                "در حالت مشکی OLED، ظاهر تاریک و پس‌زمینهٔ مشکی خالص فعال است؛ با انتخاب رنگ دیگری حالت روشن/تاریک دلخواهت اعمال می‌شود."
+            } else {
+                "حالت خودکار با تنظیم ظاهر گوشی هماهنگ می‌شود؛ روشن و تاریک را هم می‌توانی مستقل انتخاب کنی."
+            },
             listOf("هماهنگ با گوشی", "روشن", "تاریک"),
             AppSettings.THEME_MODES.indexOf(appSettings.themeMode).coerceAtLeast(0)
         ) { position ->
@@ -283,19 +290,27 @@ class SettingsActivity : AppCompatActivity() {
             appSettings.keepScreenOnWhileReading
         ) { appSettings.keepScreenOnWhileReading = it }
 
+        val paletteSection = section(
+            page,
+            "رنگ رابط کاربری",
+            "رنگ دلخواهت را انتخاب کن؛ تغییر رنگ روی دکمه‌ها، برچسب‌ها، آیکون‌ها و پنجره‌ها در همهٔ صفحه‌ها اعمال می‌شود."
+        )
+        addAccentPaletteSelector(paletteSection)
+
         val storage = NewsStorage(this)
         val storageSection = section(
             page,
             "حافظه و نگهداری",
-            storage.load().size.toString() + " خبر از حداکثر " + appSettings.maxSavedNews +
-                " خبر ذخیره شده است.\nحجم تقریبی خبرها و ترجمه‌های محلی: " +
+            "مجموع " + storage.load().size + " خبر ذخیره شده است؛ سقف " +
+                appSettings.maxSavedNews + " خبر برای فهرست عادی است و خبرهای نشان‌شده/تاریخچه جداگانه حفظ می‌شوند." +
+                "\nحجم تقریبی خبرها و ترجمه‌های محلی: " +
                 formatBytes(storage.storedDataSizeBytes()) +
                 "؛ بدون احتساب مدل ترجمه و فایل‌های موقت."
         )
         addChoiceRow(
             storageSection,
             "سقف خبرهای ذخیره‌شده",
-            "با تغییر این مقدار، قدیمی‌ترین خبرهای مازاد حذف می‌شوند؛ تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
+            "قدیمی‌ترین خبرهای عادیِ مازاد حذف می‌شوند؛ خبرهای نشان‌شده و تاریخچه حفظ می‌شوند. تعداد خبرهای صفحهٔ اصلی جداگانه تنظیم می‌شود.",
             AppSettings.SAVED_NEWS_LIMITS.map { "$it خبر" },
             AppSettings.SAVED_NEWS_LIMITS.indexOf(appSettings.maxSavedNews).coerceAtLeast(0)
         ) { position ->
@@ -328,7 +343,7 @@ class SettingsActivity : AppCompatActivity() {
             text = "@HuaweiCentral"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.blue_700))
+            setTextColor(AppTheme.accentColor(this@SettingsActivity))
             setPadding(0, dp(2), 0, dp(8))
         })
         addActionButton(sourceSection, "باز کردن کانال اصلی") { openChannel() }
@@ -513,6 +528,108 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun addAccentPaletteSelector(parent: LinearLayout) {
+        val options = listOf(
+            AppSettings.ACCENT_PINK to "صورتی",
+            AppSettings.ACCENT_BLUE to "آبی",
+            AppSettings.ACCENT_PURPLE to "بنفش",
+            AppSettings.ACCENT_OLED to "مشکی\nOLED"
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER
+        }
+
+        options.forEach { (palette, label) ->
+            val selected = appSettings.accentPalette == palette
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(6))
+                background = GradientDrawable().apply {
+                    setColor(if (selected) AppTheme.accentSoftColor(this@SettingsActivity)
+                        else AppTheme.surfaceColor(this@SettingsActivity))
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(
+                        dp(if (selected) 2 else 1),
+                        if (selected) AppTheme.accentColor(this@SettingsActivity)
+                        else AppTheme.outlineColor(this@SettingsActivity)
+                    )
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = "انتخاب رنگ $label"
+                setOnClickListener {
+                    if (appSettings.accentPalette != palette) {
+                        appSettings.accentPalette = palette
+                        AppTheme.apply(this@SettingsActivity)
+                        recreate()
+                    }
+                }
+            }
+
+            val swatch = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(AppTheme.paletteSwatch(palette))
+                    setStroke(
+                        dp(1),
+                        if (palette == AppSettings.ACCENT_OLED) 0xFF8A8A8A.toInt()
+                        else AppTheme.outlineColor(this@SettingsActivity)
+                    )
+                }
+            }
+            tile.addView(swatch, LinearLayout.LayoutParams(dp(25), dp(25)))
+
+            tile.addView(TextView(this).apply {
+                text = label
+                textSize = 10.5f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.text_primary))
+                setPadding(0, dp(6), 0, 0)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(30)
+            ))
+
+            tile.addView(TextView(this).apply {
+                text = if (selected) "✓ انتخاب‌شده" else " "
+                textSize = 9f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setTextColor(AppTheme.accentColor(this@SettingsActivity))
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(16)
+            ))
+
+            row.addView(tile, LinearLayout.LayoutParams(
+                0,
+                dp(92),
+                1f
+            ).apply {
+                if (palette != AppSettings.ACCENT_OLED) marginEnd = dp(5)
+                if (palette != AppSettings.ACCENT_PINK) marginStart = dp(5)
+            })
+        }
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+        })
+
+        parent.addView(TextView(this).apply {
+            text = "مشکی OLED پس‌زمینه را کاملاً مشکی می‌کند و حالت تاریک را فعال نگه می‌دارد."
+            NewsUi.styleSupportingText(this, 11f)
+            setPadding(0, dp(5), 0, 0)
+        })
+    }
+
     private fun addChoiceRow(
         parent: LinearLayout,
         title: String,
@@ -528,20 +645,17 @@ class SettingsActivity : AppCompatActivity() {
         }
         container.addView(TextView(this).apply {
             text = title
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleRowTitle(this)
         })
         container.addView(TextView(this).apply {
             text = subtitle
-            textSize = 11f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 11f)
             setPadding(0, dp(3), 0, dp(2))
         })
         addChoiceSpinner(container, options, selectedIndex, onSelected)
         parent.addView(container)
         parent.addView(View(this).apply {
-            setBackgroundColor(getColor(R.color.outline))
+            setBackgroundColor(AppTheme.outlineColor(this@SettingsActivity))
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
     }
 
@@ -585,14 +699,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         card.addView(TextView(this).apply {
             text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleSectionTitle(this)
         })
         card.addView(TextView(this).apply {
             text = subtitle
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 12f)
             setPadding(0, dp(5), 0, dp(8))
         })
         parent.addView(card, LinearLayout.LayoutParams(
@@ -623,20 +734,17 @@ class SettingsActivity : AppCompatActivity() {
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.text_primary))
+            NewsUi.styleRowTitle(this)
         })
         textColumn.addView(TextView(this).apply {
             text = subtitle
-            textSize = 11f
-            setTextColor(getColor(R.color.text_secondary))
+            NewsUi.styleSupportingText(this, 11f)
             setPadding(0, dp(3), 0, 0)
         })
         val toggle = Switch(this).apply {
             isChecked = checked
-            thumbTintList = ColorStateList.valueOf(getColor(R.color.blue_700))
-            trackTintList = ColorStateList.valueOf(getColor(R.color.blue_100))
+            thumbTintList = ColorStateList.valueOf(AppTheme.accentColor(this@SettingsActivity))
+            trackTintList = ColorStateList.valueOf(AppTheme.accentSoftColor(this@SettingsActivity))
             setOnCheckedChangeListener { _, value -> onChanged(value) }
         }
         row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(48)))
@@ -646,7 +754,7 @@ class SettingsActivity : AppCompatActivity() {
         row.setOnClickListener { toggle.toggle() }
         parent.addView(row)
         parent.addView(View(this).apply {
-            setBackgroundColor(getColor(R.color.outline))
+            setBackgroundColor(AppTheme.outlineColor(this@SettingsActivity))
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
     }
 
@@ -917,11 +1025,15 @@ class SettingsActivity : AppCompatActivity() {
     private fun confirmClearNews() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن خبرها")
-            .setMessage("همهٔ خبرهای ذخیره‌شده و ترجمه‌های محلی پاک شوند؟")
+            .setMessage("همهٔ خبرها و ترجمه‌های محلی، نشان‌شده‌ها و تاریخچهٔ مطالعه پاک شوند؟ این کار قابل بازگشت نیست؛ پیش از ادامه می‌توانی نسخهٔ پشتیبان بگیری.")
             .setNegativeButton("انصراف", null)
             .setPositiveButton("پاک کن") { _, _ ->
                 NewsStorage(this).clear()
-                Toast.makeText(this, "خبرهای ذخیره‌شده پاک شدند.", Toast.LENGTH_SHORT).show()
+                UserLibrary(this).apply {
+                    clearFavorites()
+                    clearHistory()
+                }
+                Toast.makeText(this, "خبرها، نشان‌شده‌ها و تاریخچه پاک شدند.", Toast.LENGTH_SHORT).show()
                 recreate()
             }
             .show()

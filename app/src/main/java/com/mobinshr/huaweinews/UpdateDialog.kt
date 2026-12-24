@@ -40,8 +40,8 @@ class UpdateDialog(
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20), dp(20), dp(20), dp(18))
             background = rounded(
-                context.getColor(R.color.surface),
-                context.getColor(R.color.outline),
+                AppTheme.surfaceColor(context),
+                AppTheme.outlineColor(context),
                 24
             )
         }
@@ -73,10 +73,10 @@ class UpdateDialog(
             text = "نسخه رسمی"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(context.getColor(R.color.white))
+            setTextColor(AppTheme.onAccentColor(context))
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = rounded(context.getColor(R.color.blue_700), null, 30)
+            background = rounded(AppTheme.accentColor(context), null, 30)
         })
         root.addView(header)
 
@@ -87,10 +87,10 @@ class UpdateDialog(
             setPadding(dp(14), dp(13), dp(14), dp(13))
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(context.getColor(R.color.blue_50), context.getColor(R.color.surface))
+                intArrayOf(AppTheme.accentSoftColor(context), AppTheme.surfaceColor(context))
             ).apply {
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), context.getColor(R.color.outline))
+                setStroke(dp(1), AppTheme.outlineColor(context))
             }
         }.also {
             val params = LinearLayout.LayoutParams(
@@ -105,10 +105,10 @@ class UpdateDialog(
             context,
             "نسخهٔ جدید",
             update.version,
-            context.getColor(R.color.blue_700)
+            AppTheme.accentColor(context)
         ), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         versionCard.addView(View(context).apply {
-            setBackgroundColor(context.getColor(R.color.outline))
+            setBackgroundColor(AppTheme.outlineColor(context))
         }, LinearLayout.LayoutParams(dp(1), dp(46)))
         versionCard.addView(versionColumn(
             context,
@@ -148,7 +148,7 @@ class UpdateDialog(
         val notesScroll = ScrollView(context).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            background = rounded(context.getColor(R.color.background), context.getColor(R.color.outline), 14)
+            background = rounded(AppTheme.backgroundColor(context), AppTheme.outlineColor(context), 14)
             addView(notesText, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
@@ -163,8 +163,8 @@ class UpdateDialog(
             max = 100
             progress = 0
             isIndeterminate = false
-            progressTintList = ColorStateList.valueOf(context.getColor(R.color.blue_700))
-            progressBackgroundTintList = ColorStateList.valueOf(context.getColor(R.color.outline))
+            progressTintList = ColorStateList.valueOf(AppTheme.accentColor(context))
+            progressBackgroundTintList = ColorStateList.valueOf(AppTheme.outlineColor(context))
         }
         root.addView(progressBar, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -259,7 +259,7 @@ class UpdateDialog(
     fun showDownloadComplete() {
         progressBar.isIndeterminate = false
         progressBar.progress = 100
-        statusText.setTextColor(context.getColor(R.color.blue_700))
+        statusText.setTextColor(AppTheme.accentColor(context))
         statusText.text = "دانلود و بررسی فایل کامل شد؛ در حال باز کردن نصب‌کنندهٔ اندروید..."
         downloadButton.isEnabled = false
         laterButton.visibility = View.GONE

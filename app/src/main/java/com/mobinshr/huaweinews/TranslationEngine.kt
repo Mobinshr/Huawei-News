@@ -31,7 +31,19 @@ class TranslationEngine(context: Context) {
     private var persianTranslator: Translator? = null
     private var persianModelDownloaded: Boolean? = null
 
-    fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
+    /** Checks the already-downloaded Persian model without initiating a download. */
+    fun isPersianModelDownloaded(callback: (Boolean) -> Unit) {
+        executor.execute {
+            val available = runCatching { isPersianTranslationModelDownloaded() }.getOrDefault(false)
+            mainHandler.post { callback(available) }
+        }
+    }
+
+    fun translate(
+        text: String,
+        allowOnlineFallback: Boolean = true,
+        callback: (translated: String?, error: String?) -> Unit
+    ) {
         executor.execute {
             try {
                 val language = detectLanguage(text)
@@ -50,9 +62,9 @@ class TranslationEngine(context: Context) {
                     localResult
                 } else {
                     val settings = AppSettings(appContext)
-                    if (!settings.onlineTranslationFallback) {
+                    if (!allowOnlineFallback || !settings.onlineTranslationFallback) {
                         throw IllegalStateException(
-                            "مدل ترجمهٔ آفلاین دانلود نشده است. از تنظیمات، بخش ترجمه، مدل فارسی را دانلود کن؛ یا ترجمهٔ آنلاین جایگزین را فعال کن."
+                            "ترجمهٔ آفلاین در دسترس نیست. مدل فارسی را از تنظیمات دانلود کن."
                         )
                     }
                     val unmetered = NetworkPolicy.isCurrentNetworkUnmetered(appContext)

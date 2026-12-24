@@ -15,4 +15,8 @@
     <color name="blue_50">#2B1B22</color>
     <color name="red_600">#FF6678</color>
     <color name="red_800">#D9394D</color>
+    <color name="palette_pink">#F05268</color>
+    <color name="palette_blue">#82B1FF</color>
+    <color name="palette_purple">#BEA6FF</color>
+    <color name="palette_oled">#FFFFFF</color>
 </resources>

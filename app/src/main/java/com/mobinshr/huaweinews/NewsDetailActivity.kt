@@ -43,6 +43,7 @@ class NewsDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
+        NewsUi.configureSystemBars(this)
         storage = NewsStorage(this)
         userLibrary = UserLibrary(this)
         translator = TranslationEngine(this)
@@ -53,7 +54,7 @@ class NewsDetailActivity : AppCompatActivity() {
         }
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(getColor(R.color.background))
+            setBackgroundColor(AppTheme.backgroundColor(this@NewsDetailActivity))
             isFillViewport = true
         }
         content = LinearLayout(this).apply {
@@ -70,6 +71,7 @@ class NewsDetailActivity : AppCompatActivity() {
         })
         scroll.addView(content)
         setContentView(scroll)
+        NewsUi.applySystemBarInsets(scroll, includeHorizontal = true)
 
         val requestedId = intent.getStringExtra(EXTRA_NEWS_ID)
         val requestedPosition = intent.getIntExtra(EXTRA_POSITION, 0)
@@ -144,12 +146,12 @@ class NewsDetailActivity : AppCompatActivity() {
 
         content.addView(TextView(this).apply {
             text = "خبر هواوی"
-            textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.blue_700))
+            NewsUi.styleTag(this)
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = NewsUi.tagBackground(this@NewsDetailActivity)
-        }, matchWidth().apply {
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
             topMargin = dp(14)
             bottomMargin = dp(10)
         })

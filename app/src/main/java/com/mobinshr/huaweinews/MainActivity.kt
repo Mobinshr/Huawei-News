@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Gravity
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.widget.BaseAdapter
 import android.widget.ImageButton
@@ -34,22 +35,37 @@ class MainActivity : AppCompatActivity() {
     private var updateDialog: UpdateDialog? = null
     private var refreshInProgress = false
     private var hasResumedOnce = false
+    private var displayedAccentPalette = AppSettings.ACCENT_PINK
+    private var displayedThemeMode = AppSettings.THEME_SYSTEM
+    private var previewTranslator: TranslationEngine? = null
+    private var previewModelCheckInProgress = false
+    private var previewModelUnavailable = false
+    private var previewTranslationGeneration = 0
+    private var previewTranslationsStarted = 0
+    private val previewTranslationAttempts = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        window.statusBarColor = getColor(R.color.navy_950)
-        window.navigationBarColor = getColor(R.color.navy_950)
+        NewsUi.configureSystemBars(this)
 
         repository = NewsRepository(this)
         updateManager = UpdateManager(this)
         newsContainer = findViewById(R.id.newsContainer)
+        newsContainer.setBackgroundColor(AppTheme.backgroundColor(this))
+        NewsUi.applySystemBarInsets(newsContainer, includeHorizontal = true)
         val headerView = layoutInflater.inflate(R.layout.header_main, newsContainer, false)
         emptyPanel = headerView.findViewById(R.id.emptyPanel)
+        emptyPanel.background = NewsUi.surfaceCard(this, 20)
+        headerView.findViewById<TextView>(R.id.emptyIcon).apply {
+            background = NewsUi.menuIconBackground(this@MainActivity)
+            setTextColor(AppTheme.accentColor(this@MainActivity))
+        }
         headerView.findViewById<ImageButton>(R.id.buttonSettings).apply {
             contentDescription = "دسترسی سریع"
+            background = AppTheme.accentBadgeBackground(this@MainActivity)
             setOnClickListener { showHomeMenu(this) }
         }
         newsContainer.addHeaderView(headerView, null, false)
@@ -74,8 +90,28 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!hasResumedOnce) {
             hasResumedOnce = true
+            val initialSettings = AppSettings(this)
+            displayedAccentPalette = initialSettings.accentPalette
+            displayedThemeMode = initialSettings.themeMode
             return
         }
+        val currentSettings = AppSettings(this)
+        if (displayedAccentPalette != currentSettings.accentPalette ||
+            displayedThemeMode != currentSettings.themeMode
+        ) {
+            displayedAccentPalette = currentSettings.accentPalette
+            displayedThemeMode = currentSettings.themeMode
+            AppTheme.apply(this)
+            recreate()
+            return
+        }
+        // Recreate the checker after returning from settings so model deletions are observed.
+        previewTranslationGeneration++
+        previewTranslator?.close()
+        previewTranslator = null
+        previewModelCheckInProgress = false
+        previewModelUnavailable = false
+        previewTranslationsStarted = 0
         if (::repository.isInitialized) {
             io.execute {
                 val cached = repository.cached()
@@ -120,6 +156,7 @@ class MainActivity : AppCompatActivity() {
             .take(settings.homeNewsLimit)
         emptyPanel.visibility = if (visibleItems.isEmpty()) View.VISIBLE else View.GONE
         newsAdapter.submitList(visibleItems)
+        prepareFeedTranslations(visibleItems)
     }
 
     /**
@@ -148,7 +185,6 @@ class MainActivity : AppCompatActivity() {
                 (convertView.tag as? NewsRowHolder) ?: createRowHolder()
             }
             val item = getItem(position)
-            holder.eyebrow.text = "اخبار هواوی"
             holder.title.text = NewsDisplayText.preview(item, 220)
             holder.root.setOnClickListener {
                 startActivity(
@@ -164,40 +200,23 @@ class MainActivity : AppCompatActivity() {
             val card = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(17), dp(16), dp(17), dp(16))
-                background = NewsUi.surfaceCard(this@MainActivity, 20)
+                setPadding(dp(18), dp(18), dp(18), dp(18))
+                background = NewsUi.clickableCardBackground(this@MainActivity, 22)
                 elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
             }
-            val eyebrow = TextView(this@MainActivity).apply {
-                text = "اخبار هواوی"
-                textSize = 11f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.blue_700))
-                setPadding(dp(9), dp(5), dp(9), dp(5))
-                background = NewsUi.tagBackground(this@MainActivity)
-            }
-            card.addView(eyebrow, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
             val title = TextView(this@MainActivity).apply {
-                textSize = 16f
-                maxLines = 4
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(getColor(R.color.text_primary))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setLineSpacing(dp(3).toFloat(), 1.04f)
-                setPadding(0, dp(10), 0, dp(2))
+                NewsUi.styleNewsHeadline(this, 16f)
+                setPadding(0, 0, 0, 0)
             }
             card.addView(title)
-            return NewsRowHolder(card, eyebrow, title).also { card.tag = it }
+            return NewsRowHolder(card, title).also { card.tag = it }
         }
     }
 
     private data class NewsRowHolder(
         val root: LinearLayout,
-        val eyebrow: TextView,
         val title: TextView
     )
 
@@ -223,9 +242,15 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(3), dp(4), dp(9))
         })
 
+        val visibleFrame = Rect()
+        anchor.rootView.getWindowVisibleDisplayFrame(visibleFrame)
+        val horizontalMargin = dp(8)
+        val popupWidth = dp(232).coerceAtMost(
+            (visibleFrame.width() - horizontalMargin * 2).coerceAtLeast(dp(180))
+        )
         val popup = PopupWindow(
             panel,
-            dp(232),
+            popupWidth,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             true
         ).apply {
@@ -255,7 +280,17 @@ class MainActivity : AppCompatActivity() {
             checkForUpdates(showInformation = true)
         }
 
-        popup.showAsDropDown(anchor, -dp(184), dp(6))
+        val anchorLocation = IntArray(2)
+        anchor.getLocationOnScreen(anchorLocation)
+        val preferredLeft = if (anchor.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+            anchorLocation[0]
+        } else {
+            anchorLocation[0] + anchor.width - popupWidth
+        }
+        val minimumLeft = visibleFrame.left + horizontalMargin
+        val maximumLeft = (visibleFrame.right - popupWidth - horizontalMargin).coerceAtLeast(minimumLeft)
+        val safeLeft = preferredLeft.coerceIn(minimumLeft, maximumLeft)
+        popup.showAsDropDown(anchor, safeLeft - anchorLocation[0], dp(6))
     }
 
     private fun addMenuAction(
@@ -279,7 +314,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 17f
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.blue_700))
+            setTextColor(AppTheme.accentColor(this@MainActivity))
             background = NewsUi.menuIconBackground(this@MainActivity)
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)))
@@ -423,17 +458,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    /**
+     * Prepare a few visible Persian previews in the background when the user has
+     * already downloaded the offline model. This never downloads a model or sends
+     * article text to an online service by itself.
+     */
+    private fun prepareFeedTranslations(items: List<NewsItem>) {
+        val settings = AppSettings(this)
+        if (!settings.automaticTranslation || previewModelUnavailable || previewModelCheckInProgress) return
+
+        val remainingBudget = (MAX_PREVIEW_TRANSLATIONS_PER_SESSION - previewTranslationsStarted)
+            .coerceAtLeast(0)
+        if (remainingBudget == 0) return
+        val pending = items.filter {
+            it.translatedText.isNullOrBlank() && it.id !in previewTranslationAttempts
+        }.take(remainingBudget)
+        if (pending.isEmpty()) return
+
+        previewModelCheckInProgress = true
+        val engine = previewTranslator ?: TranslationEngine(applicationContext).also {
+            previewTranslator = it
+        }
+        val generation = previewTranslationGeneration
+        engine.isPersianModelDownloaded { downloaded ->
+            if (generation != previewTranslationGeneration) return@isPersianModelDownloaded
+            previewModelCheckInProgress = false
+            if (isFinishing || isDestroyed) return@isPersianModelDownloaded
+            if (!downloaded) {
+                previewModelUnavailable = true
+                return@isPersianModelDownloaded
+            }
+
+            if (!AppSettings(this).automaticTranslation) return@isPersianModelDownloaded
+            val batch = pending.take(
+                (MAX_PREVIEW_TRANSLATIONS_PER_SESSION - previewTranslationsStarted).coerceAtLeast(0)
+            )
+            if (batch.isEmpty()) return@isPersianModelDownloaded
+            previewTranslationsStarted += batch.size
+            batch.forEach { item ->
+                previewTranslationAttempts.add(item.id)
+                engine.translate(item.text, allowOnlineFallback = false) { translated, _ ->
+                    if (generation != previewTranslationGeneration) return@translate
+                    if (isFinishing || isDestroyed) return@translate
+                    if (!translated.isNullOrBlank()) {
+                        NewsStorage(applicationContext).saveTranslation(item.id, translated)
+                        renderNews(repository.cached())
+                    } else {
+                        previewTranslationAttempts.remove(item.id)
+                    }
+                }
+            }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         updateDialog?.dismiss()
         updateDialog = null
         io.shutdown()
+        previewTranslationGeneration++
+        previewTranslator?.close()
+        previewTranslator = null
         updateManager.close()
         super.onDestroy()
     }
 
     companion object {
+        private const val MAX_PREVIEW_TRANSLATIONS_PER_SESSION = 5
         private const val REQUEST_INSTALL_PERMISSION = 2401
         private const val REQUEST_INSTALL_APK = 2402
     }
