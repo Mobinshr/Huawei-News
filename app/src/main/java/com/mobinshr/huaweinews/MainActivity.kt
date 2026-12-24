@@ -81,6 +81,10 @@ class MainActivity : AppCompatActivity() {
             hasResumedOnce = true
             return
         }
+        // Recreate the checker after returning from settings so model deletions are observed.
+        previewTranslator?.close()
+        previewTranslator = null
+        previewModelCheckInProgress = false
         previewModelUnavailable = false
         if (::repository.isInitialized) {
             io.execute {
@@ -463,6 +467,8 @@ class MainActivity : AppCompatActivity() {
                     if (!translated.isNullOrBlank()) {
                         NewsStorage(applicationContext).saveTranslation(item.id, translated)
                         renderNews(repository.cached())
+                    } else {
+                        previewTranslationAttempts.remove(item.id)
                     }
                 }
             }
