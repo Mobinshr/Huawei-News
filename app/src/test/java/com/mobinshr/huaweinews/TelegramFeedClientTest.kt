@@ -34,8 +34,35 @@ class TelegramFeedClientTest {
 
         assertEquals(listOf("HuaweiCentral/12", "HuaweiCentral/11", "HuaweiCentral/10"), news.map { it.id })
         assertEquals("Newest headline", news.first().text)
+        assertEquals("2026-12-22T10:00:00Z", news.first().publishedAt)
         assertEquals("Media-only post", news[1].text)
         assertNotNull(news[1].imageUrl)
+    }
+
+    @Test
+    fun readsTimestampFromDateLinkWhenTimeElementIsMissing() {
+        val html = """
+            <div class="tgme_widget_message" data-post="HuaweiCentral/30">
+              <div class="tgme_widget_message_text">Timestamp on date link</div>
+              <a class="tgme_widget_message_date"
+                 datetime="2026-12-23T12:34:56+00:00"
+                 href="https://t.me/HuaweiCentral/30">12:34</a>
+            </div>
+            <div class="tgme_widget_message" data-post="HuaweiCentral/31">
+              <div class="tgme_widget_message_text">Timestamp as unix value</div>
+              <a class="tgme_widget_message_date"
+                 data-timestamp="1798115696"
+                 href="https://t.me/HuaweiCentral/31">12:34</a>
+            </div>
+        """.trimIndent()
+
+        val news = TelegramFeedClient.parseFeedHtml(html).associateBy { it.id }
+
+        assertEquals("2026-12-23T12:34:56Z", news.getValue("HuaweiCentral/30").publishedAt)
+        assertEquals(
+            NewsTimestampParser.parse("1798115696")?.toString(),
+            news.getValue("HuaweiCentral/31").publishedAt
+        )
     }
 
     @Test
