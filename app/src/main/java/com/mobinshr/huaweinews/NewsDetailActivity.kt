@@ -142,7 +142,10 @@ class NewsDetailActivity : AppCompatActivity() {
         NewsDateFormatter.format(item.publishedAt)?.let { publishedAt ->
             content.addView(TextView(this).apply {
                 text = publishedAt
-                NewsUi.styleSupportingText(this, 10.5f)
+                NewsUi.styleSupportingText(this, 12f)
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 setPadding(dp(2), 0, 0, dp(10))
                 contentDescription = "تاریخ و ساعت انتشار"
             }, matchWidth())
