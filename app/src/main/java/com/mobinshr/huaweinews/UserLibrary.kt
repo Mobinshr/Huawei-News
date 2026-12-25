@@ -17,6 +17,26 @@ class UserLibrary(context: Context) {
     @Synchronized
     fun favoriteIds(): List<String> = readStringArray(KEY_FAVORITES)
 
+    @Synchronized
+    fun isRead(newsId: String): Boolean =
+        newsId.isBlank() || !UnreadNewsState.isUnread(newsId, readNewsIds())
+
+    /**
+     * Seed existing cached posts as already seen only once. This prevents a normal app update
+     * from marking the entire old feed as new, while genuinely new incoming posts stay unread.
+     */
+    @Synchronized
+    fun initializeReadState(cachedNewsIds: Collection<String>) {
+        if (preferences.getBoolean(KEY_READ_INITIALIZED, false)) return
+        val knownFromHistory = history().map { it.newsId }
+        val seeded = UnreadNewsState.seedReadIds(
+            currentReadIds = readNewsIds(),
+            cachedNewsIds = cachedNewsIds + knownFromHistory,
+            initialized = false
+        )
+        writeReadIds(seeded)
+    }
+
     /** IDs whose full articles must stay in the local cache for the personal library. */
     @Synchronized
     fun protectedNewsIds(): Set<String> =
@@ -66,6 +86,7 @@ class UserLibrary(context: Context) {
             array.put(JSONObject().put("id", entry.newsId).put("viewedAt", entry.viewedAt))
         }
         preferences.edit().putString(KEY_HISTORY, array.toString()).apply()
+        writeReadIds(UnreadNewsState.markRead(readNewsIds(), newsId))
     }
 
     @Synchronized
@@ -88,6 +109,10 @@ class UserLibrary(context: Context) {
             .take(MAX_HISTORY)
             .forEach { array.put(JSONObject().put("id", it.newsId.take(256)).put("viewedAt", it.viewedAt)) }
         preferences.edit().putString(KEY_HISTORY, array.toString()).apply()
+        val restoredReadIds = history.fold(readNewsIds()) { current, entry ->
+            UnreadNewsState.markRead(current, entry.newsId)
+        }
+        writeReadIds(restoredReadIds)
     }
 
     @Synchronized
@@ -98,6 +123,13 @@ class UserLibrary(context: Context) {
         history().forEach { entry ->
             put(JSONObject().put("id", entry.newsId).put("viewedAt", entry.viewedAt))
         }
+    }
+
+    private fun readNewsIds(): List<String> = readStringArray(KEY_READ_IDS)
+
+    private fun writeReadIds(ids: List<String>) {
+        writeStringArray(KEY_READ_IDS, ids)
+        preferences.edit().putBoolean(KEY_READ_INITIALIZED, true).apply()
     }
 
     private fun readStringArray(key: String): List<String> {
@@ -119,6 +151,8 @@ class UserLibrary(context: Context) {
     companion object {
         private const val KEY_FAVORITES = "favorite_ids"
         private const val KEY_HISTORY = "reading_history"
+        private const val KEY_READ_IDS = "read_news_ids"
+        private const val KEY_READ_INITIALIZED = "read_state_initialized"
         const val MAX_FAVORITES = 500
         const val MAX_HISTORY = 100
     }

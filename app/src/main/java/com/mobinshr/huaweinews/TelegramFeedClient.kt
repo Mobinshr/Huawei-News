@@ -58,7 +58,6 @@ object TelegramFeedClient {
         val displayText = text.ifBlank { "Media-only post" }
 
         val dateElement = element.selectFirst(".tgme_widget_message_date")
-        val time = element.selectFirst("time")?.attr("datetime").orEmpty()
         val postUrl = dateElement?.absUrl("href")
             ?.takeIf { it.startsWith("https://t.me/") }
             ?: "https://t.me/$postKey"
@@ -67,9 +66,40 @@ object TelegramFeedClient {
             id = postKey,
             text = displayText,
             postUrl = postUrl,
-            publishedAt = time,
+            publishedAt = extractPublishedAt(element, dateElement),
             imageUrl = imageUrl
         )
+    }
+
+    /**
+     * Telegram has used more than one place for the message timestamp.
+     * Read the semantic time element first, then fall back to attributes on its date link.
+     * Return a canonical UTC instant so every screen and sort path uses the same value.
+     */
+    private fun extractPublishedAt(element: Element, dateElement: Element?): String {
+        val timeElement = element.selectFirst(".tgme_widget_message_date time[datetime]")
+            ?: element.selectFirst("time[datetime]")
+            ?: dateElement?.selectFirst("time")
+            ?: element.selectFirst("time")
+        val anyDatetime = element.selectFirst("[datetime]")
+
+        val candidates = listOf(
+            timeElement?.attr("datetime"),
+            dateElement?.attr("datetime"),
+            anyDatetime?.attr("datetime"),
+            timeElement?.attr("data-timestamp"),
+            dateElement?.attr("data-timestamp"),
+            timeElement?.attr("data-time"),
+            dateElement?.attr("data-time"),
+            element.attr("data-timestamp"),
+            timeElement?.attr("title"),
+            dateElement?.attr("title")
+        )
+
+        return candidates.firstNotNullOfOrNull { candidate ->
+            candidate?.takeIf { it.isNotBlank() }
+                ?.let { NewsTimestampParser.parse(it)?.toString() }
+        }.orEmpty()
     }
 
     private fun extractImageUrl(element: Element): String? {

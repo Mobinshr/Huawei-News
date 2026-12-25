@@ -194,8 +194,11 @@ class LibraryActivity : AppCompatActivity() {
             }
             card.addView(title)
             val publishedAt = TextView(this@LibraryActivity).apply {
-                NewsUi.styleSupportingText(this, 10.5f)
-                setPadding(0, dp(5), 0, 0)
+                NewsUi.styleSupportingText(this, 12f)
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                setPadding(0, dp(6), 0, 0)
                 contentDescription = "تاریخ و ساعت انتشار"
             }
             card.addView(publishedAt)
