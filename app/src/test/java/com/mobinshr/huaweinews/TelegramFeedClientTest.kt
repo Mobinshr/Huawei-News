@@ -59,10 +59,9 @@ class TelegramFeedClientTest {
         val news = TelegramFeedClient.parseFeedHtml(html).associateBy { it.id }
 
         assertEquals("2026-12-23T12:34:56Z", news.getValue("HuaweiCentral/30").publishedAt)
-        assertEquals(
-            NewsTimestampParser.parse("1798115696")?.toString(),
-            news.getValue("HuaweiCentral/31").publishedAt
-        )
+        val unixInstant = NewsTimestampParser.parse("1798115696")
+        assertNotNull(unixInstant)
+        assertEquals(unixInstant.toString(), news.getValue("HuaweiCentral/31").publishedAt)
     }
 
     @Test
