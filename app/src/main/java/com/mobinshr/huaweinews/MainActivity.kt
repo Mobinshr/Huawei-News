@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity() {
         private var items: List<NewsItem> = emptyList()
 
         fun submitList(updated: List<NewsItem>) {
-            if (items == updated) return
+            // Read/unread state can change while the article data itself remains identical.
             items = updated.toList()
             notifyDataSetChanged()
         }
