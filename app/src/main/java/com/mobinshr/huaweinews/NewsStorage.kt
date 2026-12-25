@@ -45,11 +45,14 @@ class NewsStorage(context: Context) {
         latest.forEach { fresh ->
             if (fresh.id.isNotBlank()) {
                 val previous = previousById[fresh.id]
-                merged[fresh.id] = if (!previous?.translatedText.isNullOrBlank()) {
-                    fresh.copy(translatedText = previous?.translatedText)
-                } else {
-                    fresh
-                }
+                val freshTimestamp = NewsTimestampParser.parse(fresh.publishedAt)
+                val preservedTimestamp = previous?.publishedAt
+                    ?.takeIf { NewsTimestampParser.parse(it) != null }
+                merged[fresh.id] = fresh.copy(
+                    translatedText = previous?.translatedText?.takeIf { it.isNotBlank() }
+                        ?: fresh.translatedText,
+                    publishedAt = freshTimestamp?.toString() ?: preservedTimestamp.orEmpty()
+                )
             }
         }
         previousItems.forEach { old ->
