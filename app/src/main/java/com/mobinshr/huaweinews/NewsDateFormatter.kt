@@ -1,14 +1,41 @@
 package com.mobinshr.huaweinews
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Parses the timestamp supplied by Telegram's ISO-8601 datetime attribute. */
+/** Parses the timestamp supplied by Telegram's public preview in its common date representations. */
 object NewsTimestampParser {
-    fun parse(value: String): Instant? =
-        runCatching { Instant.parse(value.trim()) }.getOrNull()
+    fun parse(value: String): Instant? {
+        val text = value.trim()
+        if (text.isEmpty()) return null
+
+        val parsed = listOf<() -> Instant?>(
+            { Instant.parse(text) },
+            { OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant() },
+            { ZonedDateTime.parse(text, DateTimeFormatter.ISO_ZONED_DATE_TIME).toInstant() },
+            { ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() },
+            { LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE).atStartOfDay(ZoneOffset.UTC).toInstant() }
+        ).firstNotNullOfOrNull { parser ->
+            runCatching(parser).getOrNull()
+        }
+        if (parsed != null) return parsed
+
+        val numericTimestamp = text.toLongOrNull() ?: return null
+        return runCatching {
+            val milliseconds = if (kotlin.math.abs(numericTimestamp) >= 100_000_000_000L) {
+                numericTimestamp
+            } else {
+                Math.multiplyExact(numericTimestamp, 1_000L)
+            }
+            Instant.ofEpochMilli(milliseconds)
+        }.getOrNull()
+    }
 }
 
 data class JalaliDate(
