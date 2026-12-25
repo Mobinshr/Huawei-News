@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.widget.BaseAdapter
 import android.widget.ImageButton
 import android.widget.PopupWindow
@@ -27,6 +28,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var repository: NewsRepository
+    private lateinit var userLibrary: UserLibrary
     private lateinit var updateManager: UpdateManager
     private lateinit var newsContainer: ListView
     private lateinit var newsAdapter: NewsAdapter
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         NewsUi.configureSystemBars(this)
 
         repository = NewsRepository(this)
+        userLibrary = UserLibrary(this)
         updateManager = UpdateManager(this)
         newsContainer = findViewById(R.id.newsContainer)
         newsContainer.setBackgroundColor(AppTheme.backgroundColor(this))
@@ -77,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         // Read the persisted news before background scheduling so the first screen appears sooner.
         io.execute {
             val cached = repository.cached()
+            userLibrary.initializeReadState(cached.map { it.id })
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) renderNews(cached)
             }
@@ -186,6 +190,7 @@ class MainActivity : AppCompatActivity() {
             }
             val item = getItem(position)
             holder.title.text = NewsDisplayText.preview(item, 220)
+            holder.unreadDot.visibility = if (userLibrary.isRead(item.id)) View.GONE else View.VISIBLE
             val publishedAt = NewsDateFormatter.format(item.publishedAt)
             holder.publishedAt.text = publishedAt.orEmpty()
             holder.publishedAt.visibility = if (publishedAt == null) View.GONE else View.VISIBLE
@@ -209,25 +214,49 @@ class MainActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
             }
+            val headlineRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.TOP
+            }
+            val unreadDot = View(this@MainActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.GRAY)
+                }
+                contentDescription = "خبر خوانده‌نشده"
+            }
+            headlineRow.addView(unreadDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply {
+                topMargin = dp(7)
+                marginEnd = dp(9)
+            })
             val title = TextView(this@MainActivity).apply {
                 NewsUi.styleNewsHeadline(this, 16f)
                 setPadding(0, 0, 0, 0)
             }
-            card.addView(title)
+            headlineRow.addView(title, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            card.addView(headlineRow)
             val publishedAt = TextView(this@MainActivity).apply {
-                NewsUi.styleSupportingText(this, 10.5f)
-                setPadding(0, dp(5), 0, 0)
+                NewsUi.styleSupportingText(this, 12f)
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                setPadding(0, dp(6), 0, 0)
                 contentDescription = "تاریخ و ساعت انتشار"
             }
             card.addView(publishedAt)
-            return NewsRowHolder(card, title, publishedAt).also { card.tag = it }
+            return NewsRowHolder(card, title, publishedAt, unreadDot).also { card.tag = it }
         }
     }
 
     private data class NewsRowHolder(
         val root: LinearLayout,
         val title: TextView,
-        val publishedAt: TextView
+        val publishedAt: TextView,
+        val unreadDot: View
     )
 
     private fun showHomeMenu(anchor: View) {
