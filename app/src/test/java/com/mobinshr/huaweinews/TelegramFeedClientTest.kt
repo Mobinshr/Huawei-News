@@ -54,6 +54,15 @@ class TelegramFeedClientTest {
                  data-timestamp="1798115696"
                  href="https://t.me/HuaweiCentral/31">12:34</a>
             </div>
+            <div class="tgme_widget_message" data-post="HuaweiCentral/32">
+              <div class="tgme_widget_message_video">
+                <time class="message_video_duration">0:15</time>
+              </div>
+              <div class="tgme_widget_message_text">Video post with a separate duration time</div>
+              <a class="tgme_widget_message_date" href="https://t.me/HuaweiCentral/32">
+                <time datetime="2026-12-24T11:22:33+00:00">11:22</time>
+              </a>
+            </div>
         """.trimIndent()
 
         val news = TelegramFeedClient.parseFeedHtml(html).associateBy { it.id }
@@ -62,6 +71,7 @@ class TelegramFeedClientTest {
         val unixInstant = NewsTimestampParser.parse("1798115696")
         assertNotNull(unixInstant)
         assertEquals(unixInstant.toString(), news.getValue("HuaweiCentral/31").publishedAt)
+        assertEquals("2026-12-24T11:22:33Z", news.getValue("HuaweiCentral/32").publishedAt)
     }
 
     @Test
