@@ -109,11 +109,9 @@ class UserLibrary(context: Context) {
             .take(MAX_HISTORY)
             .forEach { array.put(JSONObject().put("id", it.newsId.take(256)).put("viewedAt", it.viewedAt)) }
         preferences.edit().putString(KEY_HISTORY, array.toString()).apply()
-        val restoredReadIds = UnreadNewsState.seedReadIds(
-            currentReadIds = readNewsIds(),
-            cachedNewsIds = history.map { it.newsId },
-            initialized = true
-        )
+        val restoredReadIds = history.fold(readNewsIds()) { current, entry ->
+            UnreadNewsState.markRead(current, entry.newsId)
+        }
         writeReadIds(restoredReadIds)
     }
 
