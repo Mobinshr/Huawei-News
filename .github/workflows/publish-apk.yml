@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -35,7 +35,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Determine stable version
         id: version
@@ -132,11 +132,33 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon clean testDebugUnitTest assembleRelease \
-            -PAPP_VERSION="${{ steps.version.outputs.app_version }}" \
+          build_command=(
+            ./gradlew --no-daemon clean testDebugUnitTest assembleRelease
+            -PAPP_VERSION="${{ steps.version.outputs.app_version }}"
             -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
+            --console=plain
+          )
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/gradle-release-attempt-$attempt.log"
+            if "${build_command[@]}" 2>&1 | tee "$log_file"; then
+              rm -f "$log_file"
+              break
+            else
+              status=$?
+            fi
+            if ! grep -Eq 'Received status code 429|Too Many Requests|HTTP 429' "$log_file"; then
+              exit "$status"
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Maven Central kept returning HTTP 429 after three Gradle attempts."
+              exit "$status"
+            fi
+            echo "Maven Central rate-limited this build (HTTP 429); retrying after backoff, attempt $((attempt + 1))/3."
+            sleep $((attempt * 20))
+          done
 
       - name: Apply permanent Mobin Apps V1/V2/V3 signature
+        if: steps.version.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -157,6 +179,7 @@ jobs:
           mv "$SIGNED_APK" "$APK"
 
       - name: Verify APK signature and shared certificate fingerprint
+        if: steps.version.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -184,7 +207,7 @@ jobs:
 
       - name: Publish official stable GitHub Release
         if: steps.version.outputs.skip != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.version.outputs.tag_name }}
@@ -202,7 +225,8 @@ jobs:
             ## امکانات
             - دریافت خبرهای عمومی کانال Huawei Central.
             - نمایش خبرها به‌صورت جداگانه و نگهداری محلی.
-            - ترجمهٔ انگلیسی به فارسی هنگام باز کردن خبر.
+            - تشخیص زبان روی دستگاه و ترجمهٔ انگلیسی به فارسی هنگام باز کردن خبر.
+            - ترجمهٔ آنلاین MyMemory به‌صورت پیش‌فرض خاموش و فقط با انتخاب کاربر فعال می‌شود.
             - تازه‌سازی دستی و همگام‌سازی دوره‌ای.
             - بررسی و دریافت به‌روزرسانی از داخل برنامه.
 
@@ -213,10 +237,10 @@ jobs:
             - امضا: کلید مشترک Mobin Apps با V1/V2/V3.
 
             ## نکتهٔ حریم خصوصی
-            در صورت در دسترس نبودن ترجمهٔ آفلاین، متن خبر ممکن است برای ترجمه به سرویس MyMemory ارسال شود.
+            MyMemory به‌طور پیش‌فرض غیرفعال است؛ تنها در صورت فعال‌سازی دستی، متن خبر برای ترجمه ارسال می‌شود.
 
-      - name: Keep only the latest five stable releases
-        if: steps.version.outputs.skip != 'true'
+      - name: Keep only the latest three stable releases
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -228,11 +252,11 @@ jobs:
               map(select(.draft == false and .prerelease == false and .published_at != null))
               | sort_by(.published_at)
               | reverse
-              | .[5:]
+              | .[3:]
               | .[].tag_name
             ' <<< "$releases_json"
           )
-          for tag in "\${old_tags[@]}"; do
+          for tag in "${old_tags[@]}"; do
             [[ -n "$tag" ]] || continue
             echo "Deleting old stable release and tag: $tag"
             gh release delete "$tag" --yes --cleanup-tag

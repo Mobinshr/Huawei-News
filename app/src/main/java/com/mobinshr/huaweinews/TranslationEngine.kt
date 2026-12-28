@@ -3,10 +3,13 @@ package com.mobinshr.huaweinews
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslatorOptions
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
@@ -18,22 +21,63 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Tries on-device ML Kit first. If the language model cannot be downloaded
- * on a device without Google services, it falls back to MyMemory's limited
- * public endpoint. The app never embeds an API key.
+ * Detects language on-device, then tries ML Kit translation. MyMemory is an explicit opt-in fallback.
  */
 class TranslationEngine(context: Context) {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val languageIdentifier = lazy { LanguageIdentification.getClient() }
+    private var persianTranslator: Translator? = null
+    private var persianModelDownloaded: Boolean? = null
 
-    fun translate(text: String, callback: (translated: String?, error: String?) -> Unit) {
+    /** Checks the already-downloaded Persian model without initiating a download. */
+    fun isPersianModelDownloaded(callback: (Boolean) -> Unit) {
+        executor.execute {
+            val available = runCatching { isPersianTranslationModelDownloaded() }.getOrDefault(false)
+            mainHandler.post { callback(available) }
+        }
+    }
+
+    fun translate(
+        text: String,
+        allowOnlineFallback: Boolean = true,
+        callback: (translated: String?, error: String?) -> Unit
+    ) {
         executor.execute {
             try {
-                val localResult = runCatching { translateOnDevice(text) }.getOrNull()
+                val language = detectLanguage(text)
+                if (language != TranslateLanguage.ENGLISH) {
+                    val message = if (language == "und") {
+                        "زبان این خبر با اطمینان تشخیص داده نشد؛ ترجمه انجام نشد."
+                    } else {
+                        "زبان این خبر «$language» است؛ در حال حاضر ترجمه فقط برای خبرهای انگلیسی فعال است."
+                    }
+                    throw IllegalArgumentException(message)
+                }
+                val localResult = runCatching {
+                    if (isPersianTranslationModelDownloaded()) translateOnDevice(text) else null
+                }.getOrNull()
                 val translated = if (!localResult.isNullOrBlank()) {
                     localResult
                 } else {
+                    val settings = AppSettings(appContext)
+                    if (!allowOnlineFallback || !settings.onlineTranslationFallback) {
+                        throw IllegalStateException(
+                            "ترجمهٔ آفلاین در دسترس نیست. مدل فارسی را از تنظیمات دانلود کن."
+                        )
+                    }
+                    val unmetered = NetworkPolicy.isCurrentNetworkUnmetered(appContext)
+                    if (!NetworkRules.canUseOnlineTranslation(
+                            fallbackEnabled = true,
+                            onlyOnUnmetered = settings.onlineTranslationUnmeteredOnly,
+                            isUnmetered = unmetered
+                        )
+                    ) {
+                        throw IllegalStateException(
+                            "ترجمهٔ آنلاین در تنظیمات به اتصال غیرمصرفی محدود شده است؛ Wi-Fi یا شبکهٔ بدون هزینه را وصل کن."
+                        )
+                    }
                     translateOnlineFallback(text)
                 }
                 mainHandler.post { callback(translated, null) }
@@ -45,42 +89,73 @@ class TranslationEngine(context: Context) {
         }
     }
 
+    /**
+     * Bundled ML Kit language identification works offline and does not rely on Google Play Services.
+     */
+    private fun detectLanguage(text: String): String {
+        val detected = AtomicReference<String?>()
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+        languageIdentifier.value.identifyLanguage(text).addOnCompleteListener { task ->
+            if (task.isSuccessful) detected.set(task.result)
+            else failure.set(task.exception)
+            completed.countDown()
+        }
+        if (!completed.await(25, TimeUnit.SECONDS)) {
+            throw IllegalStateException("تشخیص زبان خبر بیش از حد طول کشید.")
+        }
+        failure.get()?.let { throw it }
+        return detected.get().orEmpty()
+    }
+
+    private fun isPersianTranslationModelDownloaded(): Boolean {
+        if (persianModelDownloaded == true) return true
+        val model = TranslateRemoteModel.Builder(TranslateLanguage.PERSIAN).build()
+        val downloaded = AtomicReference(false)
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+
+        RemoteModelManager.getInstance()
+            .isModelDownloaded(model)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) downloaded.set(task.result == true)
+                else failure.set(task.exception)
+                completed.countDown()
+            }
+
+        if (!completed.await(20, TimeUnit.SECONDS)) return false
+        failure.get()?.let { throw it }
+        return downloaded.get().also { isDownloaded ->
+            if (isDownloaded) persianModelDownloaded = true
+        }
+    }
+
     private fun translateOnDevice(text: String): String? {
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.ENGLISH)
-            .setTargetLanguage(TranslateLanguage.PERSIAN)
-            .build()
-        val translator = Translation.getClient(options)
+        val translator = persianTranslator ?: Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.PERSIAN)
+                .build()
+        ).also { persianTranslator = it }
+
         val result = AtomicReference<String?>()
         val failure = AtomicReference<Exception?>()
         val completed = CountDownLatch(1)
 
-        try {
-            translator.downloadModelIfNeeded(DownloadConditions.Builder().build())
-                .addOnCompleteListener { downloadTask ->
-                    if (!downloadTask.isSuccessful) {
-                        failure.set(downloadTask.exception)
-                        completed.countDown()
-                    } else {
-                        translator.translate(text).addOnCompleteListener { translateTask ->
-                            if (translateTask.isSuccessful) {
-                                result.set(translateTask.result)
-                            } else {
-                                failure.set(translateTask.exception)
-                            }
-                            completed.countDown()
-                        }
-                    }
-                }
-
-            if (!completed.await(90, TimeUnit.SECONDS)) {
-                throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")
+        translator.translate(text).addOnCompleteListener { translateTask ->
+            if (translateTask.isSuccessful) {
+                result.set(translateTask.result)
+            } else {
+                failure.set(translateTask.exception)
             }
-            failure.get()?.let { throw it }
-            return result.get()
-        } finally {
-            translator.close()
+            completed.countDown()
         }
+
+        if (!completed.await(90, TimeUnit.SECONDS)) {
+            throw IllegalStateException("دریافت مدل ترجمه بیش از حد طول کشید.")
+        }
+        failure.get()?.let { throw it }
+        return result.get()
     }
 
     private fun translateOnlineFallback(text: String): String {
@@ -130,6 +205,14 @@ class TranslationEngine(context: Context) {
     }
 
     fun close() {
+        // Queue cleanup behind active translations so ML Kit clients are not closed mid-task.
+        executor.execute {
+            runCatching { persianTranslator?.close() }
+            persianTranslator = null
+            if (languageIdentifier.isInitialized()) {
+                runCatching { languageIdentifier.value.close() }
+            }
+        }
         executor.shutdown()
     }
 }
